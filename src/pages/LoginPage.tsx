@@ -112,42 +112,84 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden grid lg:grid-cols-12 bg-[#F4F6FB]">
       {/* Left Executive Brand Panel */}
-      <div className="lg:col-span-5 min-w-0 bg-gradient-to-br from-[#0D113E] via-[#11164D] to-[#151B54] text-white px-6 py-8 sm:px-10 lg:px-12 lg:py-10 flex flex-col justify-between relative overflow-hidden">
+      <div className="lg:col-span-5 min-w-0 bg-gradient-to-br from-[#0D113E] via-[#11164D] to-[#151B54] text-white px-6 py-7 sm:px-9 lg:px-10 lg:py-8 flex flex-col justify-between gap-6 relative overflow-hidden">
         {/* Top: Crisp White-Badge D3 Brand Lockup */}
-        <div className="relative z-10 flex items-center gap-3.5">
-          <div className="w-14 h-12 rounded-2xl overflow-hidden shadow-lg ring-2 ring-white/25 shrink-0 bg-white p-1 flex items-center justify-center">
-            <img
-              src="/d3-logo.png"
-              alt="Daredevil Digital D3 Amanah"
-              className="w-full h-full object-contain"
-            />
-          </div>
-          <div>
-            <div className="font-heading font-extrabold text-xl tracking-tight text-white leading-tight">
-              D3 Amanah
+        <div className="relative z-10 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5">
+            <div className="w-14 h-12 rounded-2xl overflow-hidden shadow-lg ring-2 ring-white/25 shrink-0 bg-white p-1 flex items-center justify-center">
+              <img
+                src="/d3-logo.png"
+                alt="Daredevil Digital D3 Amanah"
+                className="w-full h-full object-contain"
+              />
             </div>
-            <div className="text-xs text-white/70 font-medium">
-              Daredevil Digital · Singapore
+            <div>
+              <div className="font-heading font-extrabold text-xl tracking-tight text-white leading-tight">
+                D3 Amanah
+              </div>
+              <div className="text-xs text-white/70 font-medium">
+                Daredevil Digital · Singapore
+              </div>
             </div>
           </div>
+          <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold text-white/85">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            Qurban 1448H
+          </span>
         </div>
 
-        {/* Center: Clean Editorial Product Statement */}
-        <div className="relative z-10 my-10 lg:my-0 space-y-4 max-w-md">
-          <div className="text-xs font-bold uppercase tracking-[0.2em] text-[#F5C518]">
-            Qurban 1448H & Aqiqah Operations
+        {/* Center: Full-Width Editorial Statement + Live Operations Preview Card */}
+        <div className="relative z-10 space-y-5 w-full">
+          <div className="space-y-2.5">
+            <h1 className="font-heading font-extrabold text-2xl sm:text-3xl xl:text-[32px] leading-[1.16] tracking-tight text-white">
+              Operations & Finance Platform for Islamic Agencies
+            </h1>
+            <p className="text-xs sm:text-sm text-white/75 leading-relaxed">
+              Manage country quotas, 1/7 cattle share pooling, PayNow reconciliation, Singapore
+              cold-chain delivery zones, farm updates, and QR certificates from one workspace.
+            </p>
           </div>
-          <h1 className="font-heading font-extrabold text-3xl sm:text-4xl leading-[1.15] tracking-tight text-white">
-            Operations & Finance Platform for Islamic Agencies
-          </h1>
-          <p className="text-sm text-white/75 leading-relaxed">
-            Manage country quotas, 1/7 cattle share pooling, PayNow reconciliation, Singapore
-            cold-chain delivery zones, farm updates, and QR digital certificates from one workspace.
-          </p>
+
+          {/* Real Live Product Preview Card (Fills panel naturally with real tenant data) */}
+          <div className="rounded-2xl bg-white/[0.06] border border-white/15 p-4 backdrop-blur-xs space-y-3.5 shadow-xl">
+            <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+              <div>
+                <div className="text-xs font-bold text-white">Live Country Quota Allocation</div>
+                <div className="text-[11px] text-white/60">
+                  {state.tenants.length} Active Agencies · {state.programmes.reduce((s, p) => s + p.shares_sold, 0)} Shares Tracked
+                </div>
+              </div>
+              <span className="px-2 py-0.5 rounded-md bg-[#F5C518]/20 text-[#F5C518] font-mono-code text-[10px] font-bold">
+                LIVE DATA
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
+              {state.programmes.slice(0, 4).map((prog) => {
+                const pct = Math.min(100, Math.round((prog.shares_sold / prog.quota_limit) * 100));
+                return (
+                  <div key={prog.id} className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] gap-2">
+                      <span className="text-white/90 font-medium truncate">{prog.name}</span>
+                      <span className="font-mono-code text-white/75 shrink-0">
+                        {prog.shares_sold}/{prog.quota_limit}
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#F5C518] to-[#E93A7D]"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         {/* Bottom: Live Public Storefront Links */}
-        <div className="relative z-10 pt-5 border-t border-white/15">
+        <div className="relative z-10 pt-4 border-t border-white/15">
           <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-white/60 mb-2.5 font-semibold">
             <Globe className="w-3.5 h-3.5 text-[#F5C518]" />
             <span>Public Booking Storefronts</span>
