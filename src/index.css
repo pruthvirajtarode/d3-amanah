@@ -52,6 +52,33 @@ h4,
   filter: brightness(0.95);
 }
 
+@keyframes fadeUpIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fade-up {
+  animation: fadeUpIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.card-interactive {
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.2s ease;
+}
+
+.card-interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px -8px rgba(13, 17, 62, 0.12), 0 4px 10px -4px rgba(13, 17, 62, 0.06);
+  border-color: #CBD5E1;
+}
+
 @media print {
   .no-print {
     display: none !important;

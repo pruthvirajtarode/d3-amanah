@@ -33,6 +33,7 @@ import {
   YAxis,
 } from 'recharts';
 import { AdminLayout } from '../components/Layout';
+import { AnimatedCounter } from '../components/AnimatedCounter';
 import { useAmanah } from '../context/AmanahContext';
 import { daysSinceDate, exportToCsv, formatCurrency } from '../lib/domainEngine';
 
@@ -295,12 +296,12 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* TAB 1: OVERVIEW */}
       {tab === 'overview' && (
-        <div className="space-y-6">
+        <div className="space-y-6 fade-up">
           {/* Top KPI Cards with Sparklines & Progress Bars */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             {/* Highlighted Navy Revenue Card */}
             <div
-              className="rounded-2xl text-white p-5 shadow-elevated relative overflow-hidden"
+              className="rounded-2xl text-white p-5 shadow-elevated card-interactive relative overflow-hidden"
               style={{
                 background:
                   'linear-gradient(135deg, var(--brand-primary, #0D113E) 0%, #151B54 100%)',
@@ -315,7 +316,11 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               </div>
               <div className="font-heading font-extrabold text-2xl sm:text-3xl tracking-tight">
-                {formatCurrency(metrics.totalCollected, currency)}
+                <AnimatedCounter
+                  value={metrics.totalCollected}
+                  prefix={currency === 'MYR' ? 'RM ' : 'S$'}
+                  decimals={2}
+                />
               </div>
               <div className="flex items-center justify-between gap-2 mt-2">
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/15 text-[#F5C518]">
@@ -340,7 +345,7 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
 
             {/* Active Shares Card */}
-            <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card flex flex-col justify-between">
+            <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card card-interactive flex flex-col justify-between">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                   Active Shares
@@ -352,7 +357,7 @@ export const AdminDashboardPage: React.FC = () => {
               <div className="flex items-end justify-between gap-2">
                 <div>
                   <div className="font-heading font-extrabold text-2xl sm:text-3xl text-[#0D113E]">
-                    {metrics.activeShares}
+                    <AnimatedCounter value={metrics.activeShares} />
                   </div>
                   <div className="text-xs text-slate-500 mt-1">
                     {metrics.fillRatePct}% of {metrics.totalCapacity} Quota Filled
@@ -376,7 +381,7 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
 
             {/* Installments Paid Card */}
-            <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card flex flex-col justify-between">
+            <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card card-interactive flex flex-col justify-between">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                   Installments Paid
@@ -407,7 +412,7 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
 
             {/* QR Certificates Card */}
-            <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card flex flex-col justify-between">
+            <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card card-interactive flex flex-col justify-between">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                   QR Certificates Issued
@@ -418,7 +423,7 @@ export const AdminDashboardPage: React.FC = () => {
               </div>
               <div>
                 <div className="font-heading font-extrabold text-2xl sm:text-3xl text-[#0D113E]">
-                  {tenantCerts.length}
+                  <AnimatedCounter value={tenantCerts.length} />
                 </div>
                 <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold">
                   <CheckCircle2 className="w-3 h-3" />
