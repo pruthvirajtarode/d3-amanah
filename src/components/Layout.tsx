@@ -25,7 +25,7 @@ interface LayoutProps {
 }
 
 export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }) => {
-  const { session, activeTenant, signOut, impersonateTenant } = useAmanah();
+  const { session, activeTenant, cloudStatus, signOut, impersonateTenant } = useAmanah();
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
 
@@ -210,6 +210,34 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              <span
+                className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold border ${
+                  cloudStatus === 'synced'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                    : cloudStatus === 'connecting'
+                    ? 'bg-blue-50 border-blue-200 text-blue-700'
+                    : cloudStatus === 'schema_pending'
+                    ? 'bg-amber-50 border-amber-200 text-amber-700'
+                    : 'bg-slate-50 border-[#E2E8F0] text-slate-600'
+                }`}
+                title="Live Supabase PostgreSQL Cloud Sync Status"
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    cloudStatus === 'synced'
+                      ? 'bg-emerald-500'
+                      : cloudStatus === 'connecting'
+                      ? 'bg-blue-500 animate-pulse'
+                      : cloudStatus === 'schema_pending'
+                      ? 'bg-amber-500'
+                      : 'bg-slate-400'
+                  }`}
+                />
+                {cloudStatus === 'synced' && 'Supabase Cloud Synced'}
+                {cloudStatus === 'connecting' && 'Connecting Cloud...'}
+                {cloudStatus === 'schema_pending' && 'Run SQL Migration'}
+                {cloudStatus === 'offline_demo' && 'Local Demo Mode'}
+              </span>
               {activeTenant && (
                 <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F4F6FB] border border-[#E2E8F0] text-[#0D113E]">
                   <span

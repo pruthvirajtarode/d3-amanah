@@ -1,5 +1,11 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { SEED_STATE } from '../data/seedData';
+import {
+  fetchCloudState,
+  pushCloudState,
+  type CloudSyncStatus,
+} from '../lib/supabaseSync';
+import { isSupabaseConfigured } from '../lib/supabaseClient';
 import {
   buildInstallmentSchedule,
   calculateOrderTotal,
@@ -89,6 +95,7 @@ interface AmanahContextValue {
   state: AmanahState;
   session: AuthSession | null;
   activeTenant: Tenant | null;
+  cloudStatus: CloudSyncStatus;
   loginWithCredentials: (
     email: string,
     password: string
@@ -192,6 +199,36 @@ export function applyTenantTheme(tenant: Tenant | null): void {
 export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<AmanahState>(loadInitialState);
   const [session, setSession] = useState<AuthSession | null>(loadInitialSession);
+  const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>(
+    isSupabaseConfigured ? 'connecting' : 'offline_demo'
+  );
+  const cloudHydratedRef = useRef(false);
+
+  // Hydrate live state from Supabase when configured
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      cloudHydratedRef.current = true;
+      return;
+    }
+    let cancelled = false;
+    fetchCloudState().then(({ status, state: remoteState }) => {
+      if (cancelled) return;
+      setCloudStatus(status);
+      if (remoteState) {
+        setState(remoteState);
+      } else if (status === 'synced') {
+        // Seed initial snapshot into fresh Supabase table
+        pushCloudState(state).then((nextStatus) => {
+          if (!cancelled) setCloudStatus(nextStatus);
+        });
+      }
+      cloudHydratedRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     try {
@@ -199,6 +236,12 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } catch {
       // Ignore storage quota issues in private browsing
     }
+
+    if (!isSupabaseConfigured || !cloudHydratedRef.current) return;
+    const timer = setTimeout(() => {
+      pushCloudState(state).then((status) => setCloudStatus(status));
+    }, 600);
+    return () => clearTimeout(timer);
   }, [state]);
 
   useEffect(() => {
@@ -1138,6 +1181,7 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         state,
         session,
         activeTenant,
+        cloudStatus,
         loginWithCredentials,
         loginDemoRole,
         loginParticipant,
