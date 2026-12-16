@@ -1,0 +1,1181 @@
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { SEED_STATE } from '../data/seedData';
+import {
+  buildInstallmentSchedule,
+  calculateOrderTotal,
+  detectParticipantConflict,
+  enforceQuotaAndAllocateShare,
+  needsSingaporeAddress,
+  normalizePhone,
+  processInboundWebhook,
+} from '../lib/domainEngine';
+import {
+  clearRateLimit,
+  computeHmacSha256,
+  getMaxLoginAttempts,
+  getRateLimitState,
+  hashPasswordSalted,
+  recordFailedLogin,
+  verifySaltedPassword,
+} from '../lib/security';
+import type {
+  AmanahState,
+  AuditLog,
+  AuthSession,
+  CertificateRecord,
+  DeliveryPortion,
+  DeliveryRecord,
+  DeliveryZone,
+  HealthStatus,
+  InstallmentPlan,
+  Livestock,
+  Order,
+  OrderSource,
+  OrderStatus,
+  PaymentMethod,
+  PaymentRecord,
+  PlanTier,
+  Profile,
+  Programme,
+  Tenant,
+  UserRole,
+} from '../types/amanah';
+
+const STATE_STORAGE_KEY = 'd3_amanah_cloud_state_v1';
+const SESSION_STORAGE_KEY = 'd3_amanah_auth_session_v1';
+
+interface CreateOrderInput {
+  tenantId: string;
+  programmeId: string;
+  source: OrderSource;
+  participantName: string;
+  beneficiaryNames: string[];
+  email: string;
+  phone: string;
+  quantity: number;
+  paymentMethod: PaymentMethod;
+  installmentPlan: InstallmentPlan;
+  deliveryPortion: DeliveryPortion;
+  deliveryAddress?: string;
+  deliveryZone: DeliveryZone;
+  paynowRef?: string;
+  receiptUrl?: string;
+}
+
+interface CreateTenantInput {
+  slug: string;
+  brand_name: string;
+  logo_url: string;
+  primary_color: string;
+  accent_color: string;
+  country: 'SG' | 'MY';
+  currency: 'SGD' | 'MYR';
+  paynow_uen: string;
+  whatsapp_number: string;
+  custom_domain: string;
+  plan_tier: PlanTier;
+}
+
+interface CreateTeamMemberInput {
+  tenant_id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  password: string;
+  assigned_programme_ids?: string[];
+}
+
+interface AmanahContextValue {
+  state: AmanahState;
+  session: AuthSession | null;
+  activeTenant: Tenant | null;
+  loginWithCredentials: (
+    email: string,
+    password: string
+  ) => Promise<{ ok: boolean; error?: string; role?: UserRole }>;
+  loginDemoRole: (profileId: string) => { ok: boolean; role?: UserRole };
+  loginParticipant: (params: {
+    orderRef?: string;
+    orderName?: string;
+    phone?: string;
+    email?: string;
+  }) => { ok: boolean; error?: string; order?: Order };
+  signOut: () => void;
+  impersonateTenant: (tenantId: string | null) => void;
+  resetDemoData: () => void;
+
+  // Tenant management (Super Admin)
+  createTenant: (input: CreateTenantInput) => Tenant;
+  updateTenant: (tenantId: string, patch: Partial<Tenant>) => void;
+  toggleTenantActive: (tenantId: string) => void;
+
+  // Team management
+  createTeamMember: (input: CreateTeamMemberInput) => Promise<{ ok: boolean; error?: string }>;
+
+  // Programmes & Quotas
+  createProgramme: (input: Omit<Programme, 'id' | 'shares_sold'>) => Programme;
+  updateProgrammeQuota: (programmeId: string, newQuotaLimit: number) => { ok: boolean; error?: string };
+
+  // Orders & Payments
+  createOrder: (input: CreateOrderInput) => { ok: boolean; error?: string; order?: Order; exceptionRaised?: boolean };
+  updateOrderStatus: (orderId: string, newStatus: OrderStatus) => void;
+  verifyPayment: (paymentId: string) => void;
+  recordInstallmentPayment: (paymentId: string, installmentId: string, paynowRef?: string) => void;
+
+  // Exceptions
+  resolveException: (
+    exceptionId: string,
+    resolution: 'resolved_linked' | 'resolved_separate' | 'resolved_edited'
+  ) => void;
+
+  // Deliveries
+  updateDelivery: (deliveryId: string, patch: Partial<DeliveryRecord>) => void;
+
+  // Farm PWA / Livestock
+  updateLivestockWeight: (livestockId: string, weightKg: number, notes?: string) => void;
+  updateLivestockHealth: (livestockId: string, status: HealthStatus) => void;
+  updateLivestockRfid: (livestockId: string, rfidTag: string) => void;
+  addLivestockMedia: (livestockId: string, mediaDataUrl: string) => void;
+  confirmLivestockSlaughter: (livestockId: string, slaughterDate: string) => void;
+  confirmPoolBatchSlaughter: (poolId: string, slaughterDate: string) => void;
+
+  // Certificates
+  issueCertificateForOrder: (orderId: string) => CertificateRecord | null;
+  markCertificateDispatched: (certId: string, channel: 'dispatched_whatsapp' | 'dispatched_email') => void;
+
+  // Webhooks
+  runWebhookTest: (params: {
+    tenantId: string;
+    rawBody: string;
+    secret: string;
+    customTimestamp?: string;
+    customSignature?: string;
+  }) => Promise<{ status: number; ok: boolean; message: string; dryRun: boolean }>;
+}
+
+const AmanahContext = createContext<AmanahContextValue | null>(null);
+
+function loadInitialState(): AmanahState {
+  try {
+    const raw = localStorage.getItem(STATE_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as AmanahState;
+      if (parsed && Array.isArray(parsed.tenants) && parsed.tenants.length > 0) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Fallback to seed state
+  }
+  return SEED_STATE;
+}
+
+function loadInitialSession(): AuthSession | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_STORAGE_KEY) || localStorage.getItem(SESSION_STORAGE_KEY);
+    if (raw) {
+      return JSON.parse(raw) as AuthSession;
+    }
+  } catch {
+    // Ignore
+  }
+  return null;
+}
+
+export function applyTenantTheme(tenant: Tenant | null): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.style.setProperty('--brand-primary', tenant?.primary_color || '#0D113E');
+  root.style.setProperty('--brand-accent', tenant?.accent_color || '#F5C518');
+}
+
+export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [state, setState] = useState<AmanahState>(loadInitialState);
+  const [session, setSession] = useState<AuthSession | null>(loadInitialSession);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STATE_STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignore storage quota issues in private browsing
+    }
+  }, [state]);
+
+  useEffect(() => {
+    try {
+      if (session) {
+        sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+      } else {
+        sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        localStorage.removeItem(SESSION_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore
+    }
+  }, [session]);
+
+  const activeTenant = useMemo(() => {
+    if (!session) return state.tenants[0] || null;
+    const effectiveTenantId = session.impersonatingTenantId || session.tenantId;
+    if (!effectiveTenantId) return state.tenants[0] || null;
+    return state.tenants.find((t) => t.id === effectiveTenantId) || state.tenants[0] || null;
+  }, [session, state.tenants]);
+
+  useEffect(() => {
+    applyTenantTheme(activeTenant);
+  }, [activeTenant]);
+
+  const appendAudit = (
+    prev: AmanahState,
+    action: string,
+    resourceType: string,
+    resourceId: string,
+    details: string,
+    tenantIdOverride?: string | null
+  ): AuditLog[] => {
+    const entry: AuditLog = {
+      id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      tenant_id: tenantIdOverride !== undefined ? tenantIdOverride : activeTenant?.id ?? null,
+      actor_email: session?.email || 'system@d3amanah.sg',
+      actor_role: session?.role || 'agency_admin',
+      action,
+      resource_type: resourceType,
+      resource_id: resourceId,
+      details,
+      created_at: new Date().toISOString(),
+    };
+    return [entry, ...prev.auditLogs].slice(0, 200);
+  };
+
+  const loginWithCredentials = async (
+    email: string,
+    password: string
+  ): Promise<{ ok: boolean; error?: string; role?: UserRole }> => {
+    const normalizedEmail = email.trim().toLowerCase();
+    const rate = getRateLimitState(normalizedEmail);
+    if (rate.lockedUntil && Date.now() < rate.lockedUntil) {
+      const mins = Math.ceil((rate.lockedUntil - Date.now()) / 60000);
+      return {
+        ok: false,
+        error: `Account temporarily locked due to repeated failed attempts. Try again in ${mins} minute(s).`,
+      };
+    }
+
+    const profile = state.profiles.find(
+      (p) => p.email.toLowerCase() === normalizedEmail && p.is_active
+    );
+    if (!profile) {
+      const next = recordFailedLogin(normalizedEmail);
+      return {
+        ok: false,
+        error: `Invalid credentials. (${next.attempts}/${getMaxLoginAttempts()} attempts used)`,
+      };
+    }
+
+    const valid = await verifySaltedPassword(password, profile.password_salt, profile.password_hash);
+    if (!valid) {
+      const next = recordFailedLogin(normalizedEmail);
+      return {
+        ok: false,
+        error: `Invalid credentials. (${next.attempts}/${getMaxLoginAttempts()} attempts used)`,
+      };
+    }
+
+    clearRateLimit(normalizedEmail);
+    const nextSession: AuthSession = {
+      userId: profile.id,
+      email: profile.email,
+      fullName: profile.full_name,
+      role: profile.role,
+      tenantId: profile.tenant_id,
+      assignedProgrammeIds: profile.assigned_programme_ids,
+      impersonatingTenantId: null,
+      loggedInAt: new Date().toISOString(),
+    };
+    setSession(nextSession);
+    return { ok: true, role: profile.role };
+  };
+
+  const loginDemoRole = (profileId: string): { ok: boolean; role?: UserRole } => {
+    const profile = state.profiles.find((p) => p.id === profileId && p.is_active);
+    if (!profile) return { ok: false };
+    clearRateLimit(profile.email);
+    setSession({
+      userId: profile.id,
+      email: profile.email,
+      fullName: profile.full_name,
+      role: profile.role,
+      tenantId: profile.tenant_id,
+      assignedProgrammeIds: profile.assigned_programme_ids,
+      impersonatingTenantId: null,
+      loggedInAt: new Date().toISOString(),
+    });
+    return { ok: true, role: profile.role };
+  };
+
+  const loginParticipant = (params: {
+    orderRef?: string;
+    orderName?: string;
+    phone?: string;
+    email?: string;
+  }): { ok: boolean; error?: string; order?: Order } => {
+    let matched: Order | undefined;
+    if (params.orderRef && params.orderRef.trim()) {
+      const ref = params.orderRef.trim().toUpperCase();
+      matched = state.orders.find((o) => o.order_ref.toUpperCase() === ref);
+    } else if (params.orderName && params.phone && params.email) {
+      const name = params.orderName.trim().toLowerCase();
+      const phone = normalizePhone(params.phone);
+      const email = params.email.trim().toLowerCase();
+      matched = state.orders.find(
+        (o) =>
+          o.participant_name.trim().toLowerCase() === name &&
+          normalizePhone(o.phone) === phone &&
+          o.email.trim().toLowerCase() === email
+      );
+    }
+
+    if (!matched) {
+      return {
+        ok: false,
+        error: 'No matching order found. Please check your Order Reference or exact Order Name, Contact Number, and Email.',
+      };
+    }
+
+    setSession({
+      userId: `participant-${matched.order_ref}`,
+      email: matched.email,
+      fullName: matched.participant_name,
+      role: 'participant',
+      tenantId: matched.tenant_id,
+      participantOrderRef: matched.order_ref,
+      impersonatingTenantId: null,
+      loggedInAt: new Date().toISOString(),
+    });
+    return { ok: true, order: matched };
+  };
+
+  const signOut = () => {
+    setSession(null);
+    try {
+      sessionStorage.clear();
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+      localStorage.removeItem('d3_amanah_impersonate');
+      if (typeof window !== 'undefined' && window.history && window.location.search) {
+        const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+        window.history.replaceState({}, document.title, cleanUrl);
+      }
+    } catch {
+      // Ignore in non-browser environments
+    }
+  };
+
+  const impersonateTenant = (tenantId: string | null) => {
+    setSession((prev) => {
+      if (!prev || prev.role !== 'd3_super_admin') return prev;
+      return {
+        ...prev,
+        impersonatingTenantId: tenantId,
+      };
+    });
+  };
+
+  const resetDemoData = () => {
+    localStorage.removeItem(STATE_STORAGE_KEY);
+    setState(SEED_STATE);
+  };
+
+  const createTenant = (input: CreateTenantInput): Tenant => {
+    const tenant: Tenant = {
+      ...input,
+      id: `tenant-${input.country.toLowerCase()}-${Date.now()}`,
+      is_active: true,
+      created_at: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      tenants: [tenant, ...prev.tenants],
+      auditLogs: appendAudit(
+        prev,
+        'TENANT_CREATED',
+        'tenant',
+        tenant.id,
+        `Created white-label agency ${tenant.brand_name} (${tenant.plan_tier})`,
+        tenant.id
+      ),
+    }));
+    return tenant;
+  };
+
+  const updateTenant = (tenantId: string, patch: Partial<Tenant>) => {
+    setState((prev) => ({
+      ...prev,
+      tenants: prev.tenants.map((t) => (t.id === tenantId ? { ...t, ...patch } : t)),
+      auditLogs: appendAudit(
+        prev,
+        'TENANT_UPDATED',
+        'tenant',
+        tenantId,
+        `Updated white-label branding or settings for tenant ${tenantId}`,
+        tenantId
+      ),
+    }));
+  };
+
+  const toggleTenantActive = (tenantId: string) => {
+    setState((prev) => {
+      const target = prev.tenants.find((t) => t.id === tenantId);
+      const nextStatus = target ? !target.is_active : true;
+      return {
+        ...prev,
+        tenants: prev.tenants.map((t) => (t.id === tenantId ? { ...t, is_active: nextStatus } : t)),
+        auditLogs: appendAudit(
+          prev,
+          nextStatus ? 'TENANT_ACTIVATED' : 'TENANT_SUSPENDED',
+          'tenant',
+          tenantId,
+          `Set tenant active status to ${String(nextStatus)}`,
+          tenantId
+        ),
+      };
+    });
+  };
+
+  const createTeamMember = async (
+    input: CreateTeamMemberInput
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const exists = state.profiles.some(
+      (p) => p.email.toLowerCase() === input.email.trim().toLowerCase()
+    );
+    if (exists) {
+      return { ok: false, error: 'A user with this email already exists.' };
+    }
+    const salt = `s${Date.now().toString(36)}`;
+    const passwordHash = await hashPasswordSalted(input.password, salt);
+    const profile: Profile = {
+      id: `usr-${Date.now()}`,
+      tenant_id: input.tenant_id,
+      email: input.email.trim().toLowerCase(),
+      full_name: input.full_name.trim(),
+      role: input.role,
+      assigned_programme_ids: input.assigned_programme_ids || [],
+      password_salt: salt,
+      password_hash: passwordHash,
+      is_active: true,
+      created_at: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      profiles: [profile, ...prev.profiles],
+      auditLogs: appendAudit(
+        prev,
+        'TEAM_MEMBER_ADDED',
+        'profile',
+        profile.id,
+        `Added ${profile.full_name} (${profile.role})`,
+        input.tenant_id
+      ),
+    }));
+    return { ok: true };
+  };
+
+  const createProgramme = (input: Omit<Programme, 'id' | 'shares_sold'>): Programme => {
+    const programme: Programme = {
+      ...input,
+      id: `prog-${Date.now()}`,
+      shares_sold: 0,
+    };
+    setState((prev) => ({
+      ...prev,
+      programmes: [programme, ...prev.programmes],
+      auditLogs: appendAudit(
+        prev,
+        'PROGRAMME_CREATED',
+        'programme',
+        programme.id,
+        `Created programme ${programme.name} with hard quota ${programme.quota_limit}`,
+        programme.tenant_id
+      ),
+    }));
+    return programme;
+  };
+
+  const updateProgrammeQuota = (
+    programmeId: string,
+    newQuotaLimit: number
+  ): { ok: boolean; error?: string } => {
+    const target = state.programmes.find((p) => p.id === programmeId);
+    if (!target) return { ok: false, error: 'Programme not found.' };
+    if (newQuotaLimit < target.shares_sold) {
+      return {
+        ok: false,
+        error: `Cannot reduce quota below already sold shares (${target.shares_sold}).`,
+      };
+    }
+    setState((prev) => ({
+      ...prev,
+      programmes: prev.programmes.map((p) =>
+        p.id === programmeId ? { ...p, quota_limit: newQuotaLimit } : p
+      ),
+      auditLogs: appendAudit(
+        prev,
+        'QUOTA_UPDATED',
+        'programme',
+        programmeId,
+        `Updated quota cap for ${target.name} to ${newQuotaLimit}`,
+        target.tenant_id
+      ),
+    }));
+    return { ok: true };
+  };
+
+  const createOrder = (
+    input: CreateOrderInput
+  ): { ok: boolean; error?: string; order?: Order; exceptionRaised?: boolean } => {
+    const programme = state.programmes.find(
+      (p) => p.id === input.programmeId && p.tenant_id === input.tenantId
+    );
+    if (!programme) {
+      return { ok: false, error: 'Selected programme not found for this agency.' };
+    }
+
+    if (needsSingaporeAddress(input.deliveryPortion) && !input.deliveryAddress?.trim()) {
+      return {
+        ok: false,
+        error: 'Singapore doorstep delivery address is required when SG meat portion is selected.',
+      };
+    }
+
+    const tenant = state.tenants.find((t) => t.id === input.tenantId);
+    const prefix = tenant?.country === 'MY' ? 'AMN-MY' : 'AMN-SG';
+    const orderRef = `${prefix}-${Math.floor(3000 + Math.random() * 6999)}`;
+
+    const allocation = enforceQuotaAndAllocateShare({
+      programme,
+      existingPools: state.sharePools,
+      quantity: input.quantity,
+      orderRef,
+      participantName: input.participantName,
+      beneficiaryNames: input.beneficiaryNames,
+    });
+
+    if (!allocation.ok || !allocation.updatedProgramme || !allocation.updatedPools) {
+      return { ok: false, error: allocation.error };
+    }
+
+    const totalAmount = calculateOrderTotal(programme, input.quantity, input.installmentPlan);
+    const schedule = buildInstallmentSchedule(totalAmount, input.installmentPlan);
+    const nowIso = new Date().toISOString();
+
+    const order: Order = {
+      id: `ord-${Date.now()}`,
+      order_ref: orderRef,
+      source: input.source,
+      tenant_id: input.tenantId,
+      programme_id: programme.id,
+      service_type: programme.service_type,
+      participant_name: input.participantName.trim(),
+      beneficiary_names:
+        input.beneficiaryNames.length > 0 ? input.beneficiaryNames : [input.participantName.trim()],
+      email: input.email.trim(),
+      phone: input.phone.trim(),
+      quantity: input.quantity,
+      payment_method: input.paymentMethod,
+      installment_plan: input.installmentPlan,
+      amount_paid: 0,
+      total_amount: totalAmount,
+      paynow_ref: input.paynowRef?.trim() || undefined,
+      receipt_url: input.receiptUrl,
+      delivery_portion: input.deliveryPortion,
+      delivery_address: needsSingaporeAddress(input.deliveryPortion)
+        ? input.deliveryAddress?.trim()
+        : undefined,
+      delivery_zone: needsSingaporeAddress(input.deliveryPortion) ? input.deliveryZone : 'Overseas',
+      status: input.installmentPlan === 'full' ? 'pending_payment' : 'installment_active',
+      pool_id: allocation.assignedPoolId,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+
+    const payment: PaymentRecord = {
+      id: `pay-${Date.now()}`,
+      tenant_id: input.tenantId,
+      payment_ref: `PAY-${orderRef}`,
+      order_ref: orderRef,
+      participant_name: order.participant_name,
+      method: input.paymentMethod,
+      paynow_ref: order.paynow_ref,
+      amount: totalAmount,
+      installment_schedule: schedule,
+      status: 'pending_verification',
+      created_at: nowIso,
+    };
+
+    const delivery: DeliveryRecord = {
+      id: `del-${Date.now()}`,
+      tenant_id: input.tenantId,
+      delivery_ref: `DEL-${orderRef.slice(-4)}`,
+      order_ref: orderRef,
+      participant_name: order.participant_name,
+      phone: order.phone,
+      zone: order.delivery_zone,
+      portion: order.delivery_portion,
+      address:
+        order.delivery_address ||
+        `100% Charity Distribution (${programme.country} Community Partner)`,
+      driver_name: needsSingaporeAddress(order.delivery_portion)
+        ? 'Unassigned'
+        : 'Local Yayasan Partner',
+      slot: needsSingaporeAddress(order.delivery_portion) ? '09:00 - 12:00' : 'Eid Day 1',
+      status: 'scheduled',
+    };
+
+    const conflictException = detectParticipantConflict({
+      tenantOrders: state.orders,
+      tenantId: input.tenantId,
+      incomingOrderRef: orderRef,
+      participantName: order.participant_name,
+      email: order.email,
+      phone: order.phone,
+    });
+
+    setState((prev) => ({
+      ...prev,
+      programmes: prev.programmes.map((p) =>
+        p.id === programme.id ? allocation.updatedProgramme! : p
+      ),
+      sharePools: allocation.updatedPools!,
+      orders: [order, ...prev.orders],
+      payments: [payment, ...prev.payments],
+      deliveries: [delivery, ...prev.deliveries],
+      exceptions: conflictException ? [conflictException, ...prev.exceptions] : prev.exceptions,
+      auditLogs: appendAudit(
+        prev,
+        'ORDER_CREATED',
+        'order',
+        orderRef,
+        `Created ${order.source} order ${orderRef} (${order.quantity} share(s))`,
+        input.tenantId
+      ),
+    }));
+
+    return { ok: true, order, exceptionRaised: Boolean(conflictException) };
+  };
+
+  const updateOrderStatus = (orderId: string, newStatus: OrderStatus) => {
+    setState((prev) => {
+      const target = prev.orders.find((o) => o.id === orderId);
+      if (!target) return prev;
+      return {
+        ...prev,
+        orders: prev.orders.map((o) =>
+          o.id === orderId ? { ...o, status: newStatus, updated_at: new Date().toISOString() } : o
+        ),
+        auditLogs: appendAudit(
+          prev,
+          'ORDER_STATUS_UPDATED',
+          'order',
+          target.order_ref,
+          `Directly set status from ${target.status} to ${newStatus}`,
+          target.tenant_id
+        ),
+      };
+    });
+  };
+
+  const verifyPayment = (paymentId: string) => {
+    setState((prev) => {
+      const payment = prev.payments.find((p) => p.id === paymentId);
+      if (!payment) return prev;
+      const nowIso = new Date().toISOString();
+      const updatedSchedule = payment.installment_schedule.map((inst) => ({
+        ...inst,
+        status: 'paid' as const,
+        paid_at: inst.paid_at || nowIso,
+      }));
+      return {
+        ...prev,
+        payments: prev.payments.map((p) =>
+          p.id === paymentId
+            ? {
+                ...p,
+                status: 'verified',
+                installment_schedule: updatedSchedule,
+                verified_by: session?.email || 'finance@d3amanah.sg',
+                verified_at: nowIso,
+              }
+            : p
+        ),
+        orders: prev.orders.map((o) =>
+          o.order_ref === payment.order_ref
+            ? { ...o, amount_paid: o.total_amount, status: 'verified', updated_at: nowIso }
+            : o
+        ),
+        auditLogs: appendAudit(
+          prev,
+          'PAYMENT_VERIFIED',
+          'payment',
+          payment.payment_ref,
+          `Verified full payment for ${payment.order_ref}`,
+          payment.tenant_id
+        ),
+      };
+    });
+  };
+
+  const recordInstallmentPayment = (
+    paymentId: string,
+    installmentId: string,
+    paynowRef?: string
+  ) => {
+    setState((prev) => {
+      const payment = prev.payments.find((p) => p.id === paymentId);
+      if (!payment) return prev;
+      const nowIso = new Date().toISOString();
+      const updatedSchedule = payment.installment_schedule.map((inst) =>
+        inst.id === installmentId
+          ? { ...inst, status: 'paid' as const, paid_at: nowIso, paynow_ref: paynowRef || inst.paynow_ref }
+          : inst
+      );
+      const totalPaid = Number(
+        updatedSchedule
+          .filter((i) => i.status === 'paid')
+          .reduce((acc, i) => acc + i.amount, 0)
+          .toFixed(2)
+      );
+      const allPaid = updatedSchedule.every((i) => i.status === 'paid');
+      const hasOverdue = updatedSchedule.some((i) => i.status === 'overdue');
+
+      return {
+        ...prev,
+        payments: prev.payments.map((p) =>
+          p.id === paymentId
+            ? {
+                ...p,
+                installment_schedule: updatedSchedule,
+                status: allPaid ? 'verified' : hasOverdue ? 'overdue' : 'verified',
+                verified_by: session?.email || 'finance@d3amanah.sg',
+                verified_at: nowIso,
+              }
+            : p
+        ),
+        orders: prev.orders.map((o) =>
+          o.order_ref === payment.order_ref
+            ? {
+                ...o,
+                amount_paid: totalPaid,
+                status: allPaid ? 'verified' : 'installment_active',
+                updated_at: nowIso,
+              }
+            : o
+        ),
+        auditLogs: appendAudit(
+          prev,
+          'INSTALLMENT_RECORDED',
+          'payment',
+          payment.payment_ref,
+          `Recorded instalment payment for ${payment.order_ref} (Paid total: ${totalPaid})`,
+          payment.tenant_id
+        ),
+      };
+    });
+  };
+
+  const resolveException = (
+    exceptionId: string,
+    resolution: 'resolved_linked' | 'resolved_separate' | 'resolved_edited'
+  ) => {
+    setState((prev) => {
+      const target = prev.exceptions.find((e) => e.id === exceptionId);
+      if (!target) return prev;
+      return {
+        ...prev,
+        exceptions: prev.exceptions.map((e) =>
+          e.id === exceptionId
+            ? {
+                ...e,
+                status: resolution,
+                resolved_at: new Date().toISOString(),
+                resolved_by: session?.email || 'ops@d3amanah.sg',
+              }
+            : e
+        ),
+        auditLogs: appendAudit(
+          prev,
+          'EXCEPTION_RESOLVED',
+          'exception',
+          exceptionId,
+          `Resolved ${target.title} via ${resolution}`,
+          target.tenant_id
+        ),
+      };
+    });
+  };
+
+  const updateDelivery = (deliveryId: string, patch: Partial<DeliveryRecord>) => {
+    setState((prev) => {
+      const target = prev.deliveries.find((d) => d.id === deliveryId);
+      if (!target) return prev;
+      return {
+        ...prev,
+        deliveries: prev.deliveries.map((d) => (d.id === deliveryId ? { ...d, ...patch } : d)),
+        auditLogs: appendAudit(
+          prev,
+          'DELIVERY_UPDATED',
+          'delivery',
+          target.delivery_ref,
+          `Updated delivery ${target.delivery_ref} status/dispatch details`,
+          target.tenant_id
+        ),
+      };
+    });
+  };
+
+  const updateLivestockWeight = (livestockId: string, weightKg: number, notes?: string) => {
+    setState((prev) => {
+      const target = prev.livestock.find((l) => l.id === livestockId);
+      if (!target) return prev;
+      const entry = {
+        date: new Date().toISOString().slice(0, 10),
+        weight_kg: weightKg,
+        recorded_by: session?.fullName || 'Farm Partner',
+        notes,
+      };
+      return {
+        ...prev,
+        livestock: prev.livestock.map((l) =>
+          l.id === livestockId
+            ? {
+                ...l,
+                current_weight_kg: weightKg,
+                weight_history: [...l.weight_history, entry],
+              }
+            : l
+        ),
+        auditLogs: appendAudit(
+          prev,
+          'LIVESTOCK_WEIGHT_UPDATED',
+          'livestock',
+          target.animal_code,
+          `Recorded weight ${weightKg} kg for ${target.animal_code}`,
+          target.tenant_id
+        ),
+      };
+    });
+  };
+
+  const updateLivestockHealth = (livestockId: string, status: HealthStatus) => {
+    setState((prev) => {
+      const target = prev.livestock.find((l) => l.id === livestockId);
+      if (!target) return prev;
+      return {
+        ...prev,
+        livestock: prev.livestock.map((l) =>
+          l.id === livestockId
+            ? {
+                ...l,
+                health_status: status,
+                last_health_check: new Date().toISOString().slice(0, 10),
+              }
+            : l
+        ),
+        auditLogs: appendAudit(
+          prev,
+          'LIVESTOCK_HEALTH_UPDATED',
+          'livestock',
+          target.animal_code,
+          `Updated health status to ${status} for ${target.animal_code}`,
+          target.tenant_id
+        ),
+      };
+    });
+  };
+
+  const updateLivestockRfid = (livestockId: string, rfidTag: string) => {
+    setState((prev) => ({
+      ...prev,
+      livestock: prev.livestock.map((l) =>
+        l.id === livestockId ? { ...l, rfid_tag: rfidTag.trim().toUpperCase() } : l
+      ),
+    }));
+  };
+
+  const addLivestockMedia = (livestockId: string, mediaDataUrl: string) => {
+    setState((prev) => ({
+      ...prev,
+      livestock: prev.livestock.map((l) =>
+        l.id === livestockId ? { ...l, media_urls: [...l.media_urls, mediaDataUrl] } : l
+      ),
+    }));
+  };
+
+  const confirmLivestockSlaughter = (livestockId: string, slaughterDate: string) => {
+    setState((prev) => {
+      const target = prev.livestock.find((l) => l.id === livestockId);
+      if (!target) return prev;
+      return {
+        ...prev,
+        livestock: prev.livestock.map((l) =>
+          l.id === livestockId
+            ? { ...l, status: 'slaughtered', slaughter_date: slaughterDate }
+            : l
+        ),
+        orders: prev.orders.map((o) =>
+          o.order_ref === target.order_ref
+            ? { ...o, status: 'slaughtered', updated_at: new Date().toISOString() }
+            : o
+        ),
+        auditLogs: appendAudit(
+          prev,
+          'SLAUGHTER_CONFIRMED',
+          'livestock',
+          target.animal_code,
+          `Confirmed slaughter for ${target.animal_code} on ${slaughterDate}`,
+          target.tenant_id
+        ),
+      };
+    });
+  };
+
+  const confirmPoolBatchSlaughter = (poolId: string, slaughterDate: string) => {
+    setState((prev) => {
+      const pool = prev.sharePools.find((p) => p.id === poolId);
+      if (!pool) return prev;
+      const orderRefs = new Set(pool.slots.map((s) => s.order_ref));
+      return {
+        ...prev,
+        sharePools: prev.sharePools.map((p) =>
+          p.id === poolId ? { ...p, status: 'slaughtered', slaughter_date: slaughterDate } : p
+        ),
+        livestock: prev.livestock.map((l) =>
+          l.pool_id === poolId ? { ...l, status: 'slaughtered', slaughter_date: slaughterDate } : l
+        ),
+        orders: prev.orders.map((o) =>
+          orderRefs.has(o.order_ref)
+            ? { ...o, status: 'slaughtered', updated_at: new Date().toISOString() }
+            : o
+        ),
+        auditLogs: appendAudit(
+          prev,
+          'BATCH_SLAUGHTER_CONFIRMED',
+          'share_pool',
+          pool.pool_code,
+          `Batch slaughter confirmed for ${pool.pool_code} (${pool.slots.length} beneficiaries) on ${slaughterDate}`,
+          pool.tenant_id
+        ),
+      };
+    });
+  };
+
+  const issueCertificateForOrder = (orderId: string): CertificateRecord | null => {
+    const order = state.orders.find((o) => o.id === orderId);
+    if (!order) return null;
+    const existing = state.certificates.find((c) => c.order_ref === order.order_ref);
+    if (existing) return existing;
+
+    const programme = state.programmes.find((p) => p.id === order.programme_id);
+    const animal = state.livestock.find(
+      (l) => l.order_ref === order.order_ref || (order.pool_id && l.pool_id === order.pool_id)
+    );
+    const code = `D3AMN-${order.order_ref.replace(/[^A-Z0-9]/g, '').slice(-6)}-${Math.random()
+      .toString(36)
+      .slice(2, 6)
+      .toUpperCase()}`;
+    const cert: CertificateRecord = {
+      id: `cert-${Date.now()}`,
+      tenant_id: order.tenant_id,
+      certificate_ref: `CERT-1448-${Math.floor(100 + Math.random() * 899)}`,
+      verification_code: code,
+      order_ref: order.order_ref,
+      beneficiary_name: order.beneficiary_names.join(' & ') || order.participant_name,
+      programme_name: programme?.name || 'Qurban 1448H Programme',
+      country: programme?.country || 'Indonesia',
+      service_type: order.service_type,
+      animal_code: animal?.animal_code || 'ASSIGNED-1448H',
+      slaughter_date: animal?.slaughter_date || '2027-05-17',
+      qr_verify_url: `/verify/${code}`,
+      status: 'issued',
+      issued_at: new Date().toISOString(),
+    };
+
+    setState((prev) => ({
+      ...prev,
+      certificates: [cert, ...prev.certificates],
+      auditLogs: appendAudit(
+        prev,
+        'CERTIFICATE_ISSUED',
+        'certificate',
+        cert.certificate_ref,
+        `Issued QR verification certificate ${cert.verification_code} for ${order.order_ref}`,
+        order.tenant_id
+      ),
+    }));
+    return cert;
+  };
+
+  const markCertificateDispatched = (
+    certId: string,
+    channel: 'dispatched_whatsapp' | 'dispatched_email'
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      certificates: prev.certificates.map((c) =>
+        c.id === certId ? { ...c, status: channel } : c
+      ),
+    }));
+  };
+
+  const runWebhookTest = async (params: {
+    tenantId: string;
+    rawBody: string;
+    secret: string;
+    customTimestamp?: string;
+    customSignature?: string;
+  }) => {
+    const timestamp = params.customTimestamp || String(Math.floor(Date.now() / 1000));
+    const sig =
+      params.customSignature ||
+      `sha256=${await computeHmacSha256(params.secret, `${timestamp}.${params.rawBody}`)}`;
+
+    const tenantProgrammes = state.programmes.filter((p) => p.tenant_id === params.tenantId);
+    const tenantOrders = state.orders.filter((o) => o.tenant_id === params.tenantId);
+
+    const res = await processInboundWebhook({
+      secret: params.secret,
+      timestamp,
+      signatureHeader: sig,
+      rawBody: params.rawBody,
+      tenantProgrammes,
+      existingOrders: tenantOrders,
+    });
+
+    setState((prev) => {
+      let nextOrders = prev.orders;
+      if (res.ok && !res.dryRun && res.parsed) {
+        const p = res.parsed;
+        const statusMap: Record<string, OrderStatus> = {
+          'order.verified': 'verified',
+          'installment.verified': 'installment_active',
+          'order.cancelled': 'cancelled',
+          'order.refunded': 'refunded',
+          'order.updated': 'verified',
+        };
+        const exists = prev.orders.find(
+          (o) => o.tenant_id === params.tenantId && o.order_ref === p.order_ref
+        );
+        if (exists) {
+          nextOrders = prev.orders.map((o) =>
+            o.id === exists.id
+              ? {
+                  ...o,
+                  status: statusMap[p.event_type] || o.status,
+                  amount_paid: p.amount_paid !== undefined ? p.amount_paid : o.amount_paid,
+                  updated_at: new Date().toISOString(),
+                }
+              : o
+          );
+        } else {
+          const prog = prev.programmes.find((pr) => pr.id === p.programme_uuid);
+          const nowIso = new Date().toISOString();
+          const newOrder: Order = {
+            id: `ord-wh-${Date.now()}`,
+            order_ref: p.order_ref,
+            source: 'webhook',
+            tenant_id: params.tenantId,
+            programme_id: p.programme_uuid,
+            service_type: prog?.service_type || 'qurban',
+            participant_name: p.participant_name || 'Webhook Participant',
+            beneficiary_names: [p.participant_name || 'Webhook Participant'],
+            email: p.email || 'webhook@example.sg',
+            phone: p.phone || '+65 8000 0000',
+            quantity: p.quantity || 1,
+            payment_method: 'paynow',
+            installment_plan: p.event_type === 'installment.verified' ? '2_part' : 'full',
+            amount_paid: p.amount_paid ?? prog?.upfront_discount_price ?? 280,
+            total_amount: p.total_amount ?? prog?.upfront_discount_price ?? 280,
+            delivery_portion: 'overseas_100',
+            delivery_zone: 'Overseas',
+            status: statusMap[p.event_type] || 'verified',
+            created_at: nowIso,
+            updated_at: nowIso,
+          };
+          nextOrders = [newOrder, ...prev.orders];
+        }
+      }
+
+      return {
+        ...prev,
+        orders: nextOrders,
+        webhookLogs: [
+          {
+            id: `whl-${Date.now()}`,
+            tenant_id: params.tenantId,
+            event_type: res.parsed?.event_type || 'unknown',
+            order_ref: res.parsed?.order_ref || 'N/A',
+            dry_run: res.dryRun,
+            status_code: res.status,
+            message: res.message,
+            payload_preview: params.rawBody.slice(0, 140),
+            created_at: new Date().toISOString(),
+          },
+          ...prev.webhookLogs,
+        ],
+      };
+    });
+
+    return {
+      status: res.status,
+      ok: res.ok,
+      message: res.message,
+      dryRun: res.dryRun,
+    };
+  };
+
+  return (
+    <AmanahContext.Provider
+      value={{
+        state,
+        session,
+        activeTenant,
+        loginWithCredentials,
+        loginDemoRole,
+        loginParticipant,
+        signOut,
+        impersonateTenant,
+        resetDemoData,
+        createTenant,
+        updateTenant,
+        toggleTenantActive,
+        createTeamMember,
+        createProgramme,
+        updateProgrammeQuota,
+        createOrder,
+        updateOrderStatus,
+        verifyPayment,
+        recordInstallmentPayment,
+        resolveException,
+        updateDelivery,
+        updateLivestockWeight,
+        updateLivestockHealth,
+        updateLivestockRfid,
+        addLivestockMedia,
+        confirmLivestockSlaughter,
+        confirmPoolBatchSlaughter,
+        issueCertificateForOrder,
+        markCertificateDispatched,
+        runWebhookTest,
+      }}
+    >
+      {children}
+    </AmanahContext.Provider>
+  );
+};
+
+export function useAmanah(): AmanahContextValue {
+  const ctx = useContext(AmanahContext);
+  if (!ctx) {
+    throw new Error('useAmanah must be used inside AmanahProvider');
+  }
+  return ctx;
+}

@@ -1,0 +1,708 @@
+import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  AlertTriangle,
+  Award,
+  Bell,
+  CheckCircle2,
+  CreditCard,
+  Download,
+  HeartPulse,
+  Layers,
+  Scale,
+  ShieldCheck,
+  Smartphone,
+  Wallet,
+} from 'lucide-react';
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { AdminLayout } from '../components/Layout';
+import { useAmanah } from '../context/AmanahContext';
+import { daysSinceDate, exportToCsv, formatCurrency } from '../lib/domainEngine';
+
+type DashboardTab = 'overview' | 'finance' | 'farm';
+
+export const AdminDashboardPage: React.FC = () => {
+  const { state, activeTenant, verifyPayment, recordInstallmentPayment, resolveException } =
+    useAmanah();
+  const [tab, setTab] = useState<DashboardTab>('overview');
+  const [nudgeMessage, setNudgeMessage] = useState<string | null>(null);
+
+  const tenantId = activeTenant?.id || 'tenant-sg-001';
+  const currency = activeTenant?.currency || 'SGD';
+
+  const tenantProgrammes = useMemo(
+    () => state.programmes.filter((p) => p.tenant_id === tenantId),
+    [state.programmes, tenantId]
+  );
+  const tenantOrders = useMemo(
+    () => state.orders.filter((o) => o.tenant_id === tenantId),
+    [state.orders, tenantId]
+  );
+  const tenantPayments = useMemo(
+    () => state.payments.filter((p) => p.tenant_id === tenantId),
+    [state.payments, tenantId]
+  );
+  const tenantLivestock = useMemo(
+    () => state.livestock.filter((l) => l.tenant_id === tenantId),
+    [state.livestock, tenantId]
+  );
+  const tenantCerts = useMemo(
+    () => state.certificates.filter((c) => c.tenant_id === tenantId),
+    [state.certificates, tenantId]
+  );
+  const openExceptions = useMemo(
+    () => state.exceptions.filter((e) => e.tenant_id === tenantId && e.status === 'open'),
+    [state.exceptions, tenantId]
+  );
+
+  const metrics = useMemo(() => {
+    const totalCollected = tenantOrders.reduce((s, o) => s + o.amount_paid, 0);
+    const paynowOrders = tenantOrders.filter((o) => o.payment_method === 'paynow');
+    const paynowVerified = paynowOrders.filter((o) => o.amount_paid > 0).length;
+    const paynowPct =
+      paynowOrders.length === 0 ? 100 : Math.round((paynowVerified / paynowOrders.length) * 100);
+    const activeShares = tenantProgrammes.reduce((s, p) => s + p.shares_sold, 0);
+
+    const allInstallments = tenantPayments.flatMap((p) => p.installment_schedule);
+    const paidInstallments = allInstallments.filter((i) => i.status === 'paid').length;
+    const pendingPaynow = tenantPayments.filter((p) => p.status === 'pending_verification');
+    const overduePayments = tenantPayments.filter(
+      (p) => p.status === 'overdue' || p.installment_schedule.some((i) => i.status === 'overdue')
+    );
+
+    const whatsappCerts = tenantCerts.filter((c) => c.status === 'dispatched_whatsapp').length;
+
+    const overdueWeights = tenantLivestock.filter((l) => {
+      const last = l.weight_history[l.weight_history.length - 1];
+      return !last || daysSinceDate(last.date) > 30;
+    });
+    const healthDue = tenantLivestock.filter(
+      (l) => l.health_status === 'needs_vet' || l.health_status === 'monitoring'
+    );
+    const pendingSlaughter = tenantLivestock.filter((l) => l.status !== 'slaughtered');
+
+    return {
+      totalCollected,
+      paynowPct,
+      activeShares,
+      paidInstallments,
+      totalInstallments: allInstallments.length,
+      pendingPaynow,
+      overduePayments,
+      whatsappCerts,
+      overdueWeights,
+      healthDue,
+      pendingSlaughter,
+    };
+  }, [tenantOrders, tenantProgrammes, tenantPayments, tenantCerts, tenantLivestock]);
+
+  const trendData = useMemo(
+    () => [
+      { month: 'Sep', revenue: currency === 'MYR' ? 14200 : 4850, shares: 18 },
+      { month: 'Oct', revenue: currency === 'MYR' ? 21800 : 8120, shares: 29 },
+      { month: 'Nov', revenue: currency === 'MYR' ? 29500 : 12460, shares: 44 },
+      { month: 'Dec', revenue: Math.max(metrics.totalCollected, currency === 'MYR' ? 36400 : 16890), shares: metrics.activeShares },
+    ],
+    [currency, metrics.totalCollected, metrics.activeShares]
+  );
+
+  const handleExportFinanceCsv = () => {
+    exportToCsv(
+      `${activeTenant?.slug || 'd3-amanah'}-finance-ledger.csv`,
+      ['Payment Ref', 'Order Ref', 'Participant', 'Method', 'PayNow Ref', 'Amount', 'Status'],
+      tenantPayments.map((p) => [
+        p.payment_ref,
+        p.order_ref,
+        p.participant_name,
+        p.method,
+        p.paynow_ref || '-',
+        p.amount,
+        p.status,
+      ])
+    );
+  };
+
+  const triggerNudge = (participantName: string, orderRef: string) => {
+    setNudgeMessage(`WhatsApp payment reminder queued for ${participantName} (${orderRef}).`);
+    setTimeout(() => setNudgeMessage(null), 4000);
+  };
+
+  return (
+    <AdminLayout
+      title="Executive Operations Dashboard"
+      subtitle={`${activeTenant?.brand_name || 'D3 Amanah'} | Qurban 1448H & Year-Round Aqiqah`}
+    >
+      {/* 3 Sub-Dashboard Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div className="inline-flex p-1 bg-white rounded-2xl border border-[#E2E8F0] shadow-card overflow-x-auto max-w-full">
+          {[
+            { id: 'overview', label: '1. Overview' },
+            { id: 'finance', label: '2. Finance Ledger' },
+            { id: 'farm', label: '3. Farm & Breeding Monitor' },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id as DashboardTab)}
+              className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
+                tab === item.id
+                  ? 'bg-[#0D113E] text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-[#F4F6FB]'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Link
+            to="/admin/quotas"
+            className="px-3.5 py-2 rounded-xl bg-white border border-[#E2E8F0] text-xs font-semibold text-[#0D113E] hover:bg-[#F4F6FB]"
+          >
+            Manage 1/7 Pools
+          </Link>
+          <Link
+            to="/admin/orders"
+            className="px-3.5 py-2 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-xs font-bold text-[#0D113E]"
+          >
+            + New Order
+          </Link>
+        </div>
+      </div>
+
+      {nudgeMessage && (
+        <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{nudgeMessage}</span>
+        </div>
+      )}
+
+      {/* TAB 1: OVERVIEW */}
+      {tab === 'overview' && (
+        <div className="space-y-6">
+          {/* Top KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div
+              className="rounded-2xl text-white p-5 shadow-elevated"
+              style={{ backgroundColor: 'var(--brand-primary, #0D113E)' }}
+            >
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-semibold text-white/75 uppercase tracking-wider">
+                  Total Collected
+                </span>
+                <Wallet className="w-5 h-5 text-[#F5C518]" />
+              </div>
+              <div className="font-heading font-extrabold text-2xl sm:text-3xl">
+                {formatCurrency(metrics.totalCollected, currency)}
+              </div>
+              <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/15 text-[#F5C518]">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>{metrics.paynowPct}% PayNow Verified</span>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                  Active Shares
+                </span>
+                <Layers className="w-5 h-5 text-[#2563EB]" />
+              </div>
+              <div className="font-heading font-extrabold text-2xl sm:text-3xl text-[#0D113E]">
+                {metrics.activeShares}
+              </div>
+              <div className="text-xs text-slate-500 mt-1">
+                Across {tenantProgrammes.length} Qurban & Aqiqah Programmes
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                  Installments Paid
+                </span>
+                <CreditCard className="w-5 h-5 text-[#E93A7D]" />
+              </div>
+              <div className="font-heading font-extrabold text-2xl sm:text-3xl text-[#0D113E]">
+                {metrics.paidInstallments} / {metrics.totalInstallments}
+              </div>
+              <div className="text-xs text-amber-600 font-medium mt-1">
+                {metrics.overduePayments.length} Overdue Watchlist
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                  QR Certificates Issued
+                </span>
+                <Award className="w-5 h-5 text-emerald-500" />
+              </div>
+              <div className="font-heading font-extrabold text-2xl sm:text-3xl text-[#0D113E]">
+                {tenantCerts.length}
+              </div>
+              <div className="text-xs text-emerald-600 font-medium mt-1">
+                {metrics.whatsappCerts} Delivered via WhatsApp
+              </div>
+            </div>
+          </div>
+
+          {/* Live Country Quotas + Revenue Trend */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div className="xl:col-span-6 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <div>
+                  <h2 className="font-heading font-bold text-base text-[#0D113E]">
+                    Live Country Quotas & Share Pooling
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Hard quota caps enforced automatically on all channels
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold shrink-0">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  Zero Overselling
+                </span>
+              </div>
+
+              <div className="space-y-4">
+                {tenantProgrammes.map((prog) => {
+                  const pct = Math.min(100, Math.round((prog.shares_sold / prog.quota_limit) * 100));
+                  const barColor =
+                    pct >= 85 ? 'bg-rose-500' : pct >= 65 ? 'bg-amber-500' : 'bg-emerald-500';
+                  const remaining = prog.quota_limit - prog.shares_sold;
+                  return (
+                    <div key={prog.id}>
+                      <div className="flex items-center justify-between text-xs mb-1.5 gap-2">
+                        <span className="font-semibold text-[#0D113E] truncate">{prog.name}</span>
+                        <span className="font-mono-code font-semibold text-slate-600 shrink-0">
+                          {prog.shares_sold}/{prog.quota_limit} ({remaining} left)
+                        </span>
+                      </div>
+                      <div className="w-full h-2.5 rounded-full bg-[#F4F6FB] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${barColor}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="xl:col-span-6 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+              <div className="mb-4">
+                <h2 className="font-heading font-bold text-base text-[#0D113E]">
+                  Revenue & Booking Trends (1448H)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Cumulative verified collections ({currency})
+                </p>
+              </div>
+              <div className="h-60 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={trendData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="amanahRevGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#0D113E" stopOpacity={0.25} />
+                        <stop offset="95%" stopColor="#0D113E" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                    <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#64748B' }} />
+                    <YAxis tick={{ fontSize: 12, fill: '#64748B' }} />
+                    <Tooltip />
+                    <Area
+                      type="monotone"
+                      dataKey="revenue"
+                      stroke="#0D113E"
+                      strokeWidth={2.5}
+                      fillOpacity={1}
+                      fill="url(#amanahRevGrad)"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          {/* Recent Verified Bookings + Live Exceptions Alerts */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div className="xl:col-span-7 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="font-heading font-bold text-base text-[#0D113E]">
+                  Recent Verified Bookings
+                </h2>
+                <Link to="/admin/orders" className="text-xs font-semibold text-[#2563EB] hover:underline">
+                  View All Orders
+                </Link>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E2E8F0] text-slate-500">
+                      <th className="pb-2.5 font-semibold">Order Ref</th>
+                      <th className="pb-2.5 font-semibold">Participant</th>
+                      <th className="pb-2.5 font-semibold">Paid</th>
+                      <th className="pb-2.5 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E8F0]">
+                    {tenantOrders.slice(0, 5).map((ord) => (
+                      <tr key={ord.id}>
+                        <td className="py-3 font-mono-code font-semibold text-[#0D113E]">
+                          {ord.order_ref}
+                        </td>
+                        <td className="py-3 text-slate-700">{ord.participant_name}</td>
+                        <td className="py-3 font-semibold text-[#0D113E]">
+                          {formatCurrency(ord.amount_paid, currency)}
+                        </td>
+                        <td className="py-3">
+                          <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#F4F6FB] text-[#0D113E] capitalize">
+                            {ord.status.replace(/_/g, ' ')}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="xl:col-span-5 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="font-heading font-bold text-base text-[#0D113E] flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-500" />
+                  <span>Live Exceptions Queue</span>
+                </h2>
+                <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 text-xs font-bold">
+                  {openExceptions.length} Open
+                </span>
+              </div>
+
+              {openExceptions.length === 0 ? (
+                <div className="p-6 text-center rounded-xl bg-emerald-50 text-emerald-700 text-xs font-semibold">
+                  All participant records and quota rules are clean. Zero open exceptions.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {openExceptions.map((exc) => (
+                    <div
+                      key={exc.id}
+                      className="p-3.5 rounded-xl bg-rose-50/60 border border-rose-200 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-rose-800">{exc.title}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold uppercase">
+                          {exc.severity}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-700 leading-relaxed">{exc.description}</p>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => resolveException(exc.id, 'resolved_linked')}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#0D113E] text-white text-[11px] font-semibold"
+                        >
+                          Link Orders
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => resolveException(exc.id, 'resolved_separate')}
+                          className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-[#0D113E] text-[11px] font-semibold"
+                        >
+                          Create Separate Portal
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => resolveException(exc.id, 'resolved_edited')}
+                          className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E2E8F0] text-slate-600 text-[11px] font-semibold"
+                        >
+                          Mark Edited
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: FINANCE LEDGER */}
+      {tab === 'finance' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-card">
+              <div className="text-xs font-semibold text-slate-500 uppercase">Verified Revenue</div>
+              <div className="font-heading font-extrabold text-2xl text-emerald-600 mt-1">
+                {formatCurrency(metrics.totalCollected, currency)}
+              </div>
+            </div>
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-card">
+              <div className="text-xs font-semibold text-slate-500 uppercase">
+                Pending PayNow Verification
+              </div>
+              <div className="font-heading font-extrabold text-2xl text-amber-600 mt-1">
+                {metrics.pendingPaynow.length}
+              </div>
+            </div>
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-card">
+              <div className="text-xs font-semibold text-slate-500 uppercase">
+                Overdue Instalments Watchlist
+              </div>
+              <div className="font-heading font-extrabold text-2xl text-rose-600 mt-1">
+                {metrics.overduePayments.length}
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 className="font-heading font-bold text-base text-[#0D113E]">
+                  PayNow & Instalment Reconciliation Ledger
+                </h2>
+                <p className="text-xs text-slate-500">
+                  One-click verification, instalment recording, WhatsApp nudges, and CSV accounting export
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportFinanceCsv}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0D113E] text-white text-xs font-semibold hover:bg-[#151B54]"
+              >
+                <Download className="w-3.5 h-3.5 text-[#F5C518]" />
+                <span>Export CSV</span>
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#E2E8F0] text-slate-500">
+                    <th className="pb-2.5 font-semibold">Order / Ref</th>
+                    <th className="pb-2.5 font-semibold">Participant</th>
+                    <th className="pb-2.5 font-semibold">Method / UEN Ref</th>
+                    <th className="pb-2.5 font-semibold">Amount</th>
+                    <th className="pb-2.5 font-semibold">Schedule</th>
+                    <th className="pb-2.5 font-semibold">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {tenantPayments.map((pay) => {
+                    const nextPending = pay.installment_schedule.find((i) => i.status !== 'paid');
+                    return (
+                      <tr key={pay.id}>
+                        <td className="py-3 font-mono-code font-semibold text-[#0D113E]">
+                          {pay.order_ref}
+                        </td>
+                        <td className="py-3 text-slate-700">{pay.participant_name}</td>
+                        <td className="py-3">
+                          <span className="uppercase font-semibold text-slate-700">{pay.method}</span>
+                          {pay.paynow_ref && (
+                            <div className="font-mono-code text-[11px] text-slate-500">
+                              {pay.paynow_ref}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 font-bold text-[#0D113E]">
+                          {formatCurrency(pay.amount, currency)}
+                        </td>
+                        <td className="py-3">
+                          <div className="flex flex-wrap gap-1">
+                            {pay.installment_schedule.map((inst) => (
+                              <span
+                                key={inst.id}
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  inst.status === 'paid'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : inst.status === 'overdue'
+                                    ? 'bg-rose-50 text-rose-700'
+                                    : 'bg-amber-50 text-amber-700'
+                                }`}
+                              >
+                                #{inst.installment_number} {inst.status}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="py-3">
+                          <div className="flex flex-wrap gap-1.5">
+                            {pay.status === 'pending_verification' && (
+                              <button
+                                type="button"
+                                onClick={() => verifyPayment(pay.id)}
+                                className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold"
+                              >
+                                Verify
+                              </button>
+                            )}
+                            {nextPending && pay.status !== 'pending_verification' && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  recordInstallmentPayment(
+                                    pay.id,
+                                    nextPending.id,
+                                    `PN-INST-${Date.now().toString().slice(-5)}`
+                                  )
+                                }
+                                className="px-2.5 py-1.5 rounded-lg bg-[#0D113E] text-white text-[11px] font-semibold"
+                              >
+                                Record #{nextPending.installment_number}
+                              </button>
+                            )}
+                            {nextPending && (
+                              <button
+                                type="button"
+                                onClick={() => triggerNudge(pay.participant_name, pay.order_ref)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] text-slate-700 text-[11px] font-semibold hover:bg-[#F4F6FB]"
+                              >
+                                <Bell className="w-3 h-3 text-amber-500" />
+                                <span>Nudge</span>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: FARM & BREEDING MONITOR */}
+      {tab === 'farm' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-card">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold text-slate-500 uppercase">
+                  Overdue Monthly Weights (&gt;30d)
+                </span>
+                <Scale className="w-4 h-4 text-amber-500" />
+              </div>
+              <div className="font-heading font-extrabold text-2xl text-amber-600">
+                {metrics.overdueWeights.length}
+              </div>
+            </div>
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-card">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold text-slate-500 uppercase">
+                  Health Checkups Due
+                </span>
+                <HeartPulse className="w-4 h-4 text-rose-500" />
+              </div>
+              <div className="font-heading font-extrabold text-2xl text-rose-600">
+                {metrics.healthDue.length}
+              </div>
+            </div>
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-card">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold text-slate-500 uppercase">
+                  Pending Slaughter Confirmation
+                </span>
+                <Smartphone className="w-4 h-4 text-[#2563EB]" />
+              </div>
+              <div className="font-heading font-extrabold text-2xl text-[#0D113E]">
+                {metrics.pendingSlaughter.length}
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 className="font-heading font-bold text-base text-[#0D113E]">
+                  Livestock Breeding & Slaughter Readiness Monitor
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Synced in real time with field updates from the Farm Partner PWA
+                </p>
+              </div>
+              <Link
+                to="/farm"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold"
+              >
+                <Smartphone className="w-4 h-4" />
+                <span>Open Farm Partner PWA</span>
+              </Link>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#E2E8F0] text-slate-500">
+                    <th className="pb-2.5 font-semibold">Animal / RFID</th>
+                    <th className="pb-2.5 font-semibold">Beneficiary / Pool</th>
+                    <th className="pb-2.5 font-semibold">Weight</th>
+                    <th className="pb-2.5 font-semibold">Health</th>
+                    <th className="pb-2.5 font-semibold">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {tenantLivestock.map((animal) => {
+                    const lastWeight = animal.weight_history[animal.weight_history.length - 1];
+                    const weightAge = lastWeight ? daysSinceDate(lastWeight.date) : 99;
+                    return (
+                      <tr key={animal.id}>
+                        <td className="py-3">
+                          <div className="font-mono-code font-bold text-[#0D113E]">
+                            {animal.animal_code}
+                          </div>
+                          <div className="font-mono-code text-[11px] text-slate-500">
+                            {animal.rfid_tag}
+                          </div>
+                        </td>
+                        <td className="py-3 text-slate-700">{animal.beneficiary_name}</td>
+                        <td className="py-3">
+                          <div className="font-bold text-[#0D113E]">{animal.current_weight_kg} kg</div>
+                          {weightAge > 30 && (
+                            <span className="text-[10px] font-bold text-amber-600">
+                              Overdue ({weightAge}d ago)
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
+                              animal.health_status === 'cleared' || animal.health_status === 'healthy'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : animal.health_status === 'needs_vet'
+                                ? 'bg-rose-50 text-rose-700'
+                                : 'bg-amber-50 text-amber-700'
+                            }`}
+                          >
+                            {animal.health_status.replace(/_/g, ' ')}
+                          </span>
+                        </td>
+                        <td className="py-3 capitalize font-semibold text-[#0D113E]">
+                          {animal.status.replace(/_/g, ' ')}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+    </AdminLayout>
+  );
+};

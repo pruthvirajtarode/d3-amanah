@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /super-admin
+Disallow: /admin
+Disallow: /farm
+Disallow: /portal
+
+Sitemap: https://daredevildigital.com/d3-amanah/sitemap.xml
