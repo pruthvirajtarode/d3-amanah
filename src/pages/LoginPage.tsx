@@ -2,20 +2,23 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
-  Building2,
   Eye,
   EyeOff,
   ExternalLink,
-  KeyRound,
-  Lock,
-  Mail,
-  ShieldCheck,
-  Smartphone,
-  UserCheck,
+  LogIn,
 } from 'lucide-react';
 import { useAmanah } from '../context/AmanahContext';
 
 type AccessMode = 'admin' | 'farm' | 'participant';
+
+const PLATFORM_PILLS = [
+  'Qurban 1448H',
+  'Aqiqah',
+  '1/7 Share Pooling',
+  'PayNow Ledger',
+  'Farm PWA',
+  'QR Certificates',
+];
 
 export const LoginPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -109,384 +112,338 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden flex flex-col bg-[#F4F6FB]">
-      {/* Clean Executive Top Bar */}
-      <header className="w-full bg-[#0D113E] text-white border-b border-white/10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-10 rounded-xl overflow-hidden shadow-sm ring-1 ring-white/25 shrink-0 bg-white p-1 flex items-center justify-center">
-              <img
-                src="/d3-logo.png"
-                alt="Daredevil Digital D3 Amanah"
-                className="w-full h-full object-contain"
-              />
-            </div>
-            <div className="min-w-0">
-              <div className="font-heading font-extrabold text-base sm:text-lg tracking-tight text-white leading-tight truncate">
-                D3 Amanah
-              </div>
-              <div className="text-[11px] text-white/70 truncate">
-                Daredevil Digital · Qurban 1448H & Aqiqah Cloud
-              </div>
-            </div>
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden grid lg:grid-cols-12 bg-white">
+      {/* Left Brand Showcase Panel (~58% width, Centered Executive Composition) */}
+      <div className="lg:col-span-7 min-w-0 bg-gradient-to-br from-[#090C2B] via-[#0D113E] to-[#151B54] text-white px-6 py-12 sm:px-12 flex flex-col items-center justify-center relative overflow-hidden">
+        {/* Soft Warm Gold Center Halo */}
+        <div
+          className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[380px] h-[380px] rounded-full opacity-20 blur-3xl pointer-events-none"
+          style={{ background: 'radial-gradient(circle, #F5C518 0%, transparent 70%)' }}
+        />
+
+        <div className="relative z-10 max-w-lg w-full text-center flex flex-col items-center">
+          {/* Centerpiece Crisp White D3 Logo */}
+          <div className="w-32 h-32 sm:w-36 sm:h-36 rounded-3xl bg-white p-4 shadow-2xl ring-4 ring-white/15 flex items-center justify-center mb-7">
+            <img
+              src="/d3-logo.png"
+              alt="Daredevil Digital D3 Amanah"
+              className="w-full h-full object-contain"
+            />
           </div>
 
-          <div className="hidden sm:flex items-center gap-2 shrink-0">
+          <h1 className="font-cert text-4xl sm:text-5xl font-bold tracking-tight text-white mb-2">
+            D3 Amanah
+          </h1>
+
+          <p className="font-cert italic text-lg sm:text-xl text-[#F5C518] mb-5">
+            Multi-Tenant Qurban & Aqiqah Operations Cloud
+          </p>
+
+          <div className="w-16 h-0.5 rounded-full bg-gradient-to-r from-transparent via-[#F5C518] to-transparent mb-5" />
+
+          <p className="text-sm text-white/75 leading-relaxed max-w-md mb-7">
+            A complete platform built in Singapore by Daredevil Digital to manage Qurban 1448H
+            registrations, 1/7 share pooling, payments, deliveries, and QR digital certificates.
+          </p>
+
+          {/* Clean Centered Feature Pills */}
+          <div className="flex flex-wrap items-center justify-center gap-2 max-w-md mb-8">
+            {PLATFORM_PILLS.map((pill) => (
+              <span
+                key={pill}
+                className="px-3.5 py-1.5 rounded-full text-xs font-medium bg-white/[0.06] border border-[#F5C518]/30 text-[#F5C518]/95"
+              >
+                {pill}
+              </span>
+            ))}
+          </div>
+
+          {/* Subtle Storefront Preview Links */}
+          <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-white/60">
             {state.tenants.map((t) => (
               <Link
                 key={t.id}
                 to={`/book/${t.slug}`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-xs font-medium text-white transition-colors"
+                className="inline-flex items-center gap-1 hover:text-[#F5C518] transition-colors"
               >
-                <span>{t.country} Storefront</span>
-                <ExternalLink className="w-3 h-3 text-[#F5C518]" />
+                <span>{t.brand_name}</span>
+                <ExternalLink className="w-3 h-3" />
               </Link>
             ))}
           </div>
         </div>
-      </header>
+      </div>
 
-      {/* Centered Executive Auth Card */}
-      <main className="flex-1 flex items-center justify-center px-3.5 py-6 sm:px-6 sm:py-8">
-        <div className="w-full max-w-[520px] min-w-0">
-          <div className="bg-white rounded-3xl border border-[#E2E8F0] shadow-elevated overflow-hidden">
-            {/* Integrated Top Mode Switcher Bar */}
-            <div className="bg-[#F8FAFC] border-b border-[#E2E8F0] p-1.5 sm:p-2">
-              <div className="grid grid-cols-3 gap-1 sm:gap-1.5">
+      {/* Right Focused Sign-In Panel (~42% width, Clean White Executive Surface) */}
+      <div className="lg:col-span-5 min-w-0 bg-white px-6 py-10 sm:px-10 lg:px-12 flex flex-col justify-center">
+        <div className="w-full max-w-[390px] mx-auto">
+          {/* Compact Top Brand Lockup */}
+          <div className="flex items-center gap-3 mb-7">
+            <div className="w-10 h-10 rounded-xl bg-white border border-[#E2E8F0] shadow-xs p-1 flex items-center justify-center shrink-0">
+              <img
+                src="/d3-logo.png"
+                alt="D3 Amanah"
+                className="w-full h-full object-contain"
+              />
+            </div>
+            <div>
+              <div className="font-heading font-bold text-sm text-[#0D113E] leading-tight">
+                D3 Amanah
+              </div>
+              <div className="text-[11px] font-medium text-amber-600">
+                Daredevil Digital Operations SaaS
+              </div>
+            </div>
+          </div>
+
+          {/* Heading */}
+          <div className="mb-5">
+            <h2 className="font-heading font-extrabold text-2xl text-[#0D113E] tracking-tight">
+              {mode === 'admin' && 'Agency & D3 Admin Sign In'}
+              {mode === 'farm' && 'Farm Partner Sign In'}
+              {mode === 'participant' && 'Participant Portal'}
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              {mode === 'admin' && 'Enter your credentials to access the management system'}
+              {mode === 'farm' && 'Sign in to open the mobile Farm Partner PWA'}
+              {mode === 'participant' && 'Track your Qurban / Aqiqah order and QR certificate'}
+            </p>
+          </div>
+
+          {/* Compact 3-Mode Selector */}
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] mb-5">
+            <button
+              type="button"
+              onClick={() => switchMode('admin')}
+              className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all ${
+                mode === 'admin'
+                  ? 'bg-[#0D113E] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-[#0D113E]'
+              }`}
+            >
+              Agency / D3
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode('farm')}
+              className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all ${
+                mode === 'farm'
+                  ? 'bg-[#0D113E] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-[#0D113E]'
+              }`}
+            >
+              Farm PWA
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode('participant')}
+              className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all ${
+                mode === 'participant'
+                  ? 'bg-[#0D113E] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-[#0D113E]'
+              }`}
+            >
+              Participant
+            </button>
+          </div>
+
+          {error && (
+            <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+              {error}
+            </div>
+          )}
+
+          {mode !== 'participant' ? (
+            <form onSubmit={handleStaffSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Email address
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={mode === 'farm' ? 'farm.indonesia@d3amanah.sg' : 'ops@d3amanah.sg'}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm text-[#0D113E] placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-[#0D113E] focus:ring-2 focus:ring-[#0D113E]/15 transition-all"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm text-[#0D113E] placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-[#0D113E] focus:ring-2 focus:ring-[#0D113E]/15 transition-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0D113E] p-1"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 px-4 rounded-xl font-heading font-bold text-sm bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] flex items-center justify-center gap-2 transition-all shadow-sm hover:shadow"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>{loading ? 'Signing in...' : 'Sign In'}</span>
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleParticipantSubmit} className="space-y-3.5">
+              <div className="flex gap-1.5 p-1 bg-[#F4F6FB] rounded-xl border border-[#E2E8F0]">
                 <button
                   type="button"
-                  onClick={() => switchMode('admin')}
-                  className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-2 sm:py-2.5 px-1 sm:px-2.5 rounded-2xl text-[11px] sm:text-xs font-bold transition-all min-w-0 ${
-                    mode === 'admin'
-                      ? 'bg-[#0D113E] text-white shadow-sm'
-                      : 'text-slate-600 hover:bg-white hover:text-[#0D113E]'
+                  onClick={() => setLookupType('ref')}
+                  className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    lookupType === 'ref' ? 'bg-white text-[#0D113E] shadow-xs' : 'text-slate-600'
                   }`}
                 >
-                  <Building2 className="w-4 h-4 shrink-0" />
-                  <span className="truncate">Agency / D3</span>
+                  Order Reference
                 </button>
                 <button
                   type="button"
-                  onClick={() => switchMode('farm')}
-                  className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-2 sm:py-2.5 px-1 sm:px-2.5 rounded-2xl text-[11px] sm:text-xs font-bold transition-all min-w-0 ${
-                    mode === 'farm'
-                      ? 'bg-[#0D113E] text-white shadow-sm'
-                      : 'text-slate-600 hover:bg-white hover:text-[#0D113E]'
+                  onClick={() => setLookupType('details')}
+                  className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    lookupType === 'details'
+                      ? 'bg-white text-[#0D113E] shadow-xs'
+                      : 'text-slate-600'
                   }`}
                 >
-                  <Smartphone className="w-4 h-4 shrink-0" />
-                  <span className="truncate">Farm PWA</span>
+                  Name + Phone + Email
                 </button>
+              </div>
+
+              {lookupType === 'ref' ? (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Order Reference
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={orderRef}
+                    onChange={(e) => setOrderRef(e.target.value)}
+                    placeholder="e.g. AMN-SG-2701"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] font-mono-code text-sm focus:bg-white focus:outline-none focus:border-[#0D113E]"
+                  />
+                </div>
+              ) : (
+                <>
+                  <input
+                    type="text"
+                    required
+                    value={orderName}
+                    onChange={(e) => setOrderName(e.target.value)}
+                    placeholder="Exact Order Name"
+                    className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm"
+                  />
+                  <input
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="Contact Number (+65 ...)"
+                    className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm"
+                  />
+                  <input
+                    type="email"
+                    required
+                    value={participantEmail}
+                    onChange={(e) => setParticipantEmail(e.target.value)}
+                    placeholder="Email Address"
+                    className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-sm"
+                  />
+                </>
+              )}
+
+              <button
+                type="submit"
+                className="w-full py-3 px-4 rounded-xl font-heading font-bold text-sm bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] flex items-center justify-center gap-2 transition-all shadow-sm"
+              >
+                <span>Access Portal</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
+          )}
+
+          {/* Compact 1-Click Demo Role Switcher */}
+          <div className="mt-6 pt-5 border-t border-[#E2E8F0]">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5 text-center">
+              Quick Demo Walkthrough
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleDemoLaunch('usr-super-01')}
+                className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] hover:border-[#0D113E] hover:bg-[#F4F6FB] text-[11px] font-bold text-[#0D113E] transition-colors"
+              >
+                D3 Super Admin
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDemoLaunch('usr-sg-admin-01')}
+                className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] hover:border-[#0D113E] hover:bg-[#F4F6FB] text-[11px] font-bold text-[#0D113E] transition-colors"
+              >
+                Agency Admin (SG)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDemoLaunch('usr-my-admin-01')}
+                className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] hover:border-[#0D113E] hover:bg-[#F4F6FB] text-[11px] font-bold text-[#0D113E] transition-colors"
+              >
+                Agency Admin (MY)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDemoLaunch('usr-sg-farm-01')}
+                className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] hover:border-[#0D113E] hover:bg-[#F4F6FB] text-[11px] font-bold text-[#0D113E] transition-colors"
+              >
+                Farm PWA
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDemoParticipant('AMN-SG-2701')}
+                className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] hover:border-[#0D113E] hover:bg-[#F4F6FB] text-[11px] font-bold text-[#0D113E] transition-colors"
+              >
+                Participant
+              </button>
+            </div>
+          </div>
+
+          {/* Participant Footer Link & Brand Attribution */}
+          <div className="mt-6 text-center space-y-2">
+            {mode !== 'participant' && (
+              <div className="text-xs text-slate-500">
+                Are you a participant?{' '}
                 <button
                   type="button"
                   onClick={() => switchMode('participant')}
-                  className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 py-2 sm:py-2.5 px-1 sm:px-2.5 rounded-2xl text-[11px] sm:text-xs font-bold transition-all min-w-0 ${
-                    mode === 'participant'
-                      ? 'bg-[#0D113E] text-white shadow-sm'
-                      : 'text-slate-600 hover:bg-white hover:text-[#0D113E]'
-                  }`}
+                  className="font-bold text-[#0D113E] hover:text-[#2563EB] underline underline-offset-2"
                 >
-                  <UserCheck className="w-4 h-4 shrink-0" />
-                  <span className="truncate">Participant</span>
+                  Access the portal
                 </button>
               </div>
+            )}
+            <div className="text-[11px] text-slate-400">
+              Built by Daredevil Digital (D3) · D3 Amanah Cloud
             </div>
-
-            {/* Card Body */}
-            <div className="p-5 sm:p-7">
-              <div className="mb-5">
-                <h1 className="font-heading font-extrabold text-xl sm:text-2xl text-[#0D113E] tracking-tight">
-                  {mode === 'admin' && 'Agency & D3 Admin Sign In'}
-                  {mode === 'farm' && 'Farm Partner PWA Sign In'}
-                  {mode === 'participant' && 'Participant Self-Service Portal'}
-                </h1>
-                <p className="text-xs text-slate-500 mt-1">
-                  {mode === 'admin' &&
-                    'Sign in to manage agencies, country quotas, orders, deliveries, and finance.'}
-                  {mode === 'farm' &&
-                    'Sign in to update livestock weights, health checks, photos, and slaughter dates.'}
-                  {mode === 'participant' &&
-                    'View your order status, livestock updates, delivery slot, and QR certificate.'}
-                </p>
-              </div>
-
-              {error && (
-                <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
-                  {error}
-                </div>
-              )}
-
-              {mode !== 'participant' ? (
-                <form onSubmit={handleStaffSubmit} className="space-y-3.5">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Work Email
-                    </label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="email"
-                        required
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder={
-                          mode === 'farm' ? 'farm.indonesia@d3amanah.sg' : 'ops@d3amanah.sg'
-                        }
-                        className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0D113E] placeholder:text-slate-400 focus:outline-none focus:border-[#0D113E] focus:ring-2 focus:ring-[#0D113E]/15 transition-all"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Password
-                    </label>
-                    <div className="relative">
-                      <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        required
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Enter your password"
-                        className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-sm text-[#0D113E] placeholder:text-slate-400 focus:outline-none focus:border-[#0D113E] focus:ring-2 focus:ring-[#0D113E]/15 transition-all"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((prev) => !prev)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0D113E] p-1"
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full py-3 px-4 rounded-xl font-heading font-bold text-sm bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] flex items-center justify-center gap-2 transition-all shadow-sm hover:shadow"
-                  >
-                    <KeyRound className="w-4 h-4" />
-                    <span>
-                      {loading
-                        ? 'Verifying...'
-                        : mode === 'farm'
-                        ? 'Sign In to Farm PWA'
-                        : 'Sign In to Workspace'}
-                    </span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </form>
-              ) : (
-                <form onSubmit={handleParticipantSubmit} className="space-y-3.5">
-                  <div className="flex gap-1.5 p-1 bg-[#F4F6FB] rounded-xl border border-[#E2E8F0]">
-                    <button
-                      type="button"
-                      onClick={() => setLookupType('ref')}
-                      className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${
-                        lookupType === 'ref'
-                          ? 'bg-white text-[#0D113E] shadow-xs'
-                          : 'text-slate-600'
-                      }`}
-                    >
-                      Quick Order Reference
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setLookupType('details')}
-                      className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${
-                        lookupType === 'details'
-                          ? 'bg-white text-[#0D113E] shadow-xs'
-                          : 'text-slate-600'
-                      }`}
-                    >
-                      Name + Phone + Email
-                    </button>
-                  </div>
-
-                  {lookupType === 'ref' ? (
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                        Order Reference
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={orderRef}
-                        onChange={(e) => setOrderRef(e.target.value)}
-                        placeholder="e.g. AMN-SG-2701 or AMN-SG-2703"
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#CBD5E1] font-mono-code text-sm focus:outline-none focus:border-[#0D113E] focus:ring-2 focus:ring-[#0D113E]/15"
-                      />
-                    </div>
-                  ) : (
-                    <>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Exact Order Name
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={orderName}
-                          onChange={(e) => setOrderName(e.target.value)}
-                          placeholder="Ahmad Zaki bin Salleh"
-                          className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0D113E]"
-                        />
-                      </div>
-                      <div className="grid sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Contact Number
-                          </label>
-                          <input
-                            type="tel"
-                            required
-                            value={phone}
-                            onChange={(e) => setPhone(e.target.value)}
-                            placeholder="+65 9123 4567"
-                            className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0D113E]"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-700 mb-1">
-                            Email Address
-                          </label>
-                          <input
-                            type="email"
-                            required
-                            value={participantEmail}
-                            onChange={(e) => setParticipantEmail(e.target.value)}
-                            placeholder="ahmad.zaki@example.sg"
-                            className="w-full px-3.5 py-2 rounded-xl border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#0D113E]"
-                          />
-                        </div>
-                      </div>
-                    </>
-                  )}
-
-                  <button
-                    type="submit"
-                    className="w-full py-3 px-4 rounded-xl font-heading font-bold text-sm bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] flex items-center justify-center gap-2 transition-all shadow-sm"
-                  >
-                    <span>Access My Qurban / Aqiqah Order</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </form>
-              )}
-
-              {/* Demo Walkthrough Launcher */}
-              <div className="mt-5 pt-5 border-t border-[#E2E8F0]">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Demo Walkthrough Accounts
-                  </span>
-                  <span className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2.5 py-0.5 rounded-full font-bold">
-                    1-Click Role Preview
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleDemoLaunch('usr-super-01')}
-                    className="group text-left p-2.5 rounded-xl border border-[#E2E8F0] hover:border-[#0D113E] hover:bg-[#F8FAFC] transition-all flex items-center gap-2.5"
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-[#0D113E] text-[#F5C518] flex items-center justify-center shrink-0">
-                      <ShieldCheck className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#0D113E] group-hover:text-[#2563EB] truncate">
-                        D3 Super Admin
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate">
-                        SaaS Agencies & White-Label
-                      </div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDemoLaunch('usr-sg-admin-01')}
-                    className="group text-left p-2.5 rounded-xl border border-[#E2E8F0] hover:border-[#0D113E] hover:bg-[#F8FAFC] transition-all flex items-center gap-2.5"
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-[#2563EB]/10 text-[#2563EB] flex items-center justify-center shrink-0">
-                      <Building2 className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#0D113E] group-hover:text-[#2563EB] truncate">
-                        Agency Admin (SG)
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate">
-                        D3 Amanah Demo (SGD)
-                      </div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDemoLaunch('usr-my-admin-01')}
-                    className="group text-left p-2.5 rounded-xl border border-[#E2E8F0] hover:border-[#0D113E] hover:bg-[#F8FAFC] transition-all flex items-center gap-2.5"
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-[#E93A7D]/10 text-[#E93A7D] flex items-center justify-center shrink-0">
-                      <Building2 className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#0D113E] group-hover:text-[#2563EB] truncate">
-                        Agency Admin (MY)
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate">
-                        Nurul Iman Qurban (MYR)
-                      </div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDemoLaunch('usr-sg-farm-01')}
-                    className="group text-left p-2.5 rounded-xl border border-[#E2E8F0] hover:border-[#0D113E] hover:bg-[#F8FAFC] transition-all flex items-center gap-2.5"
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
-                      <Smartphone className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#0D113E] group-hover:text-[#2563EB] truncate">
-                        Farm Partner PWA
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate">
-                        East Java & Australia Field
-                      </div>
-                    </div>
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => handleDemoParticipant('AMN-SG-2701')}
-                  className="mt-2 w-full group text-left p-2.5 rounded-xl border border-[#E2E8F0] hover:border-[#0D113E] hover:bg-[#F8FAFC] transition-all flex items-center justify-between gap-2"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-[#F5C518]/20 text-[#0D113E] flex items-center justify-center shrink-0">
-                      <UserCheck className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#0D113E] group-hover:text-[#2563EB] truncate">
-                        Participant Self-Service Portal
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate">
-                        Order AMN-SG-2701 (Ahmad Zaki bin Salleh)
-                      </div>
-                    </div>
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#0D113E] group-hover:translate-x-0.5 transition-all shrink-0" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 text-center text-[11px] text-slate-500">
-            Daredevil Digital (Singapore) · D3 Amanah Operations Cloud
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 };
