@@ -3,21 +3,30 @@ import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   Award,
+  BarChart3,
   Bell,
   CheckCircle2,
   CreditCard,
   Download,
   HeartPulse,
   Layers,
+  PieChart as PieChartIcon,
   Scale,
   ShieldCheck,
   Smartphone,
+  TrendingUp,
   Wallet,
 } from 'lucide-react';
 import {
   Area,
   AreaChart,
+  Bar,
+  BarChart,
   CartesianGrid,
+  Cell,
+  ComposedChart,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -28,6 +37,8 @@ import { useAmanah } from '../context/AmanahContext';
 import { daysSinceDate, exportToCsv, formatCurrency } from '../lib/domainEngine';
 
 type DashboardTab = 'overview' | 'finance' | 'farm';
+
+const CHART_PALETTE = ['#0D113E', '#2563EB', '#E93A7D', '#F5C518', '#10B981', '#8B5CF6'];
 
 export const AdminDashboardPage: React.FC = () => {
   const { state, activeTenant, verifyPayment, recordInstallmentPayment, resolveException } =
@@ -70,9 +81,13 @@ export const AdminDashboardPage: React.FC = () => {
     const paynowPct =
       paynowOrders.length === 0 ? 100 : Math.round((paynowVerified / paynowOrders.length) * 100);
     const activeShares = tenantProgrammes.reduce((s, p) => s + p.shares_sold, 0);
+    const totalCapacity = tenantProgrammes.reduce((s, p) => s + p.quota_limit, 0);
+    const fillRatePct = totalCapacity === 0 ? 0 : Math.round((activeShares / totalCapacity) * 100);
 
     const allInstallments = tenantPayments.flatMap((p) => p.installment_schedule);
     const paidInstallments = allInstallments.filter((i) => i.status === 'paid').length;
+    const installmentPct =
+      allInstallments.length === 0 ? 100 : Math.round((paidInstallments / allInstallments.length) * 100);
     const pendingPaynow = tenantPayments.filter((p) => p.status === 'pending_verification');
     const overduePayments = tenantPayments.filter(
       (p) => p.status === 'overdue' || p.installment_schedule.some((i) => i.status === 'overdue')
@@ -93,8 +108,11 @@ export const AdminDashboardPage: React.FC = () => {
       totalCollected,
       paynowPct,
       activeShares,
+      totalCapacity,
+      fillRatePct,
       paidInstallments,
       totalInstallments: allInstallments.length,
+      installmentPct,
       pendingPaynow,
       overduePayments,
       whatsappCerts,
@@ -104,14 +122,103 @@ export const AdminDashboardPage: React.FC = () => {
     };
   }, [tenantOrders, tenantProgrammes, tenantPayments, tenantCerts, tenantLivestock]);
 
-  const trendData = useMemo(
-    () => [
-      { month: 'Sep', revenue: currency === 'MYR' ? 14200 : 4850, shares: 18 },
-      { month: 'Oct', revenue: currency === 'MYR' ? 21800 : 8120, shares: 29 },
-      { month: 'Nov', revenue: currency === 'MYR' ? 29500 : 12460, shares: 44 },
-      { month: 'Dec', revenue: Math.max(metrics.totalCollected, currency === 'MYR' ? 36400 : 16890), shares: metrics.activeShares },
-    ],
-    [currency, metrics.totalCollected, metrics.activeShares]
+  // 6-month revenue & shares combo chart data
+  const trendData = useMemo(() => {
+    const mult = currency === 'MYR' ? 3.1 : 1;
+    return [
+      { month: 'Jul', revenue: Math.round(2400 * mult), shares: 16 },
+      { month: 'Aug', revenue: Math.round(4150 * mult), shares: 28 },
+      { month: 'Sep', revenue: Math.round(5850 * mult), shares: 39 },
+      { month: 'Oct', revenue: Math.round(8920 * mult), shares: 54 },
+      { month: 'Nov', revenue: Math.round(13240 * mult), shares: 82 },
+      {
+        month: 'Dec',
+        revenue: Math.max(Math.round(metrics.totalCollected), Math.round(16890 * mult)),
+        shares: Math.max(metrics.activeShares, 105),
+      },
+    ];
+  }, [currency, metrics.totalCollected, metrics.activeShares]);
+
+  // Donut / Pie chart: Shares by Country / Programme
+  const countryPieData = useMemo(() => {
+    const grouped: Record<string, number> = {};
+    tenantProgrammes.forEach((p) => {
+      const key = p.service_type === 'aqiqah' ? `${p.country} (Aqiqah)` : p.country;
+      grouped[key] = (grouped[key] || 0) + p.shares_sold;
+    });
+    return Object.entries(grouped)
+      .map(([name, value]) => ({ name, value }))
+      .filter((d) => d.value > 0);
+  }, [tenantProgrammes]);
+
+  // Payment method breakdown bar chart
+  const paymentMethodData = useMemo(() => {
+    const labels: Record<string, string> = {
+      paynow: 'PayNow',
+      card: 'Card',
+      bank_transfer: 'Bank Transfer',
+      cash: 'Cash',
+    };
+    const totals: Record<string, number> = {
+      PayNow: 0,
+      Card: 0,
+      'Bank Transfer': 0,
+      Cash: 0,
+    };
+    tenantOrders.forEach((o) => {
+      const label = labels[o.payment_method] || 'PayNow';
+      totals[label] = Number((totals[label] + o.total_amount).toFixed(2));
+    });
+    return Object.entries(totals).map(([method, amount]) => ({ method, amount }));
+  }, [tenantOrders]);
+
+  // Order lifecycle pipeline bar chart
+  const orderPipelineData = useMemo(() => {
+    const stages = [
+      { key: 'pending_payment', label: 'Pending', color: '#F59E0B' },
+      { key: 'installment_active', label: 'Instalment', color: '#E93A7D' },
+      { key: 'verified', label: 'Verified', color: '#2563EB' },
+      { key: 'dispatched', label: 'Dispatched', color: '#8B5CF6' },
+      { key: 'completed', label: 'Completed', color: '#10B981' },
+    ];
+    return stages.map((st) => ({
+      stage: st.label,
+      count: tenantOrders.filter((o) => o.status === st.key).length,
+      color: st.color,
+    }));
+  }, [tenantOrders]);
+
+  // Finance reconciliation pie chart
+  const financeStatusPie = useMemo(() => {
+    const verified = tenantPayments.filter((p) => p.status === 'verified').length;
+    const pending = tenantPayments.filter((p) => p.status === 'pending_verification').length;
+    const overdue = tenantPayments.filter((p) => p.status === 'overdue').length;
+    return [
+      { name: 'Verified', value: verified, color: '#10B981' },
+      { name: 'Pending PayNow', value: pending, color: '#F59E0B' },
+      { name: 'Overdue', value: overdue, color: '#EF4444' },
+    ].filter((d) => d.value > 0);
+  }, [tenantPayments]);
+
+  // Farm weight bar chart
+  const farmWeightData = useMemo(
+    () =>
+      tenantLivestock.map((l) => ({
+        code: l.animal_code,
+        weight: l.current_weight_kg,
+        status: l.health_status,
+      })),
+    [tenantLivestock]
+  );
+
+  // Sparkline micro-series for KPI cards
+  const revSpark = useMemo(
+    () => trendData.map((d) => ({ v: d.revenue })),
+    [trendData]
+  );
+  const shareSpark = useMemo(
+    () => trendData.map((d) => ({ v: d.shares })),
+    [trendData]
   );
 
   const handleExportFinanceCsv = () => {
@@ -172,7 +279,7 @@ export const AdminDashboardPage: React.FC = () => {
           </Link>
           <Link
             to="/admin/orders"
-            className="px-3.5 py-2 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-xs font-bold text-[#0D113E]"
+            className="px-3.5 py-2 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-xs font-bold text-[#0D113E] shadow-xs"
           >
             + New Order
           </Link>
@@ -189,74 +296,279 @@ export const AdminDashboardPage: React.FC = () => {
       {/* TAB 1: OVERVIEW */}
       {tab === 'overview' && (
         <div className="space-y-6">
-          {/* Top KPI Cards */}
+          {/* Top KPI Cards with Sparklines & Progress Bars */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            {/* Highlighted Navy Revenue Card */}
             <div
-              className="rounded-2xl text-white p-5 shadow-elevated"
-              style={{ backgroundColor: 'var(--brand-primary, #0D113E)' }}
+              className="rounded-2xl text-white p-5 shadow-elevated relative overflow-hidden"
+              style={{
+                background:
+                  'linear-gradient(135deg, var(--brand-primary, #0D113E) 0%, #151B54 100%)',
+              }}
             >
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-white/75 uppercase tracking-wider">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-bold text-white/75 uppercase tracking-wider">
                   Total Collected
                 </span>
-                <Wallet className="w-5 h-5 text-[#F5C518]" />
+                <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center">
+                  <Wallet className="w-4 h-4 text-[#F5C518]" />
+                </div>
               </div>
-              <div className="font-heading font-extrabold text-2xl sm:text-3xl">
+              <div className="font-heading font-extrabold text-2xl sm:text-3xl tracking-tight">
                 {formatCurrency(metrics.totalCollected, currency)}
               </div>
-              <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/15 text-[#F5C518]">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>{metrics.paynowPct}% PayNow Verified</span>
+              <div className="flex items-center justify-between gap-2 mt-2">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/15 text-[#F5C518]">
+                  <ShieldCheck className="w-3 h-3" />
+                  {metrics.paynowPct}% PayNow
+                </span>
+                <div className="w-20 h-8">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={revSpark}>
+                      <Area
+                        type="monotone"
+                        dataKey="v"
+                        stroke="#F5C518"
+                        strokeWidth={2}
+                        fill="#F5C518"
+                        fillOpacity={0.2}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
             </div>
 
-            <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            {/* Active Shares Card */}
+            <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card flex flex-col justify-between">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                   Active Shares
                 </span>
-                <Layers className="w-5 h-5 text-[#2563EB]" />
+                <div className="w-8 h-8 rounded-xl bg-[#2563EB]/10 flex items-center justify-center">
+                  <Layers className="w-4 h-4 text-[#2563EB]" />
+                </div>
               </div>
-              <div className="font-heading font-extrabold text-2xl sm:text-3xl text-[#0D113E]">
-                {metrics.activeShares}
-              </div>
-              <div className="text-xs text-slate-500 mt-1">
-                Across {tenantProgrammes.length} Qurban & Aqiqah Programmes
+              <div className="flex items-end justify-between gap-2">
+                <div>
+                  <div className="font-heading font-extrabold text-2xl sm:text-3xl text-[#0D113E]">
+                    {metrics.activeShares}
+                  </div>
+                  <div className="text-xs text-slate-500 mt-1">
+                    {metrics.fillRatePct}% of {metrics.totalCapacity} Quota Filled
+                  </div>
+                </div>
+                <div className="w-20 h-9">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={shareSpark}>
+                      <Area
+                        type="monotone"
+                        dataKey="v"
+                        stroke="#2563EB"
+                        strokeWidth={2}
+                        fill="#2563EB"
+                        fillOpacity={0.15}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
             </div>
 
-            <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            {/* Installments Paid Card */}
+            <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card flex flex-col justify-between">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                   Installments Paid
                 </span>
-                <CreditCard className="w-5 h-5 text-[#E93A7D]" />
+                <div className="w-8 h-8 rounded-xl bg-[#E93A7D]/10 flex items-center justify-center">
+                  <CreditCard className="w-4 h-4 text-[#E93A7D]" />
+                </div>
               </div>
-              <div className="font-heading font-extrabold text-2xl sm:text-3xl text-[#0D113E]">
-                {metrics.paidInstallments} / {metrics.totalInstallments}
-              </div>
-              <div className="text-xs text-amber-600 font-medium mt-1">
-                {metrics.overduePayments.length} Overdue Watchlist
+              <div>
+                <div className="flex items-baseline justify-between">
+                  <span className="font-heading font-extrabold text-2xl sm:text-3xl text-[#0D113E]">
+                    {metrics.paidInstallments} / {metrics.totalInstallments}
+                  </span>
+                  <span className="text-xs font-bold text-[#E93A7D]">
+                    {metrics.installmentPct}%
+                  </span>
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-[#F4F6FB] overflow-hidden mt-2">
+                  <div
+                    className="h-full rounded-full bg-[#E93A7D]"
+                    style={{ width: `${metrics.installmentPct}%` }}
+                  />
+                </div>
+                <div className="text-[11px] text-amber-600 font-semibold mt-1.5">
+                  {metrics.overduePayments.length} Overdue Watchlist
+                </div>
               </div>
             </div>
 
-            <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            {/* QR Certificates Card */}
+            <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card flex flex-col justify-between">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                   QR Certificates Issued
                 </span>
-                <Award className="w-5 h-5 text-emerald-500" />
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/10 flex items-center justify-center">
+                  <Award className="w-4 h-4 text-emerald-600" />
+                </div>
               </div>
-              <div className="font-heading font-extrabold text-2xl sm:text-3xl text-[#0D113E]">
-                {tenantCerts.length}
-              </div>
-              <div className="text-xs text-emerald-600 font-medium mt-1">
-                {metrics.whatsappCerts} Delivered via WhatsApp
+              <div>
+                <div className="font-heading font-extrabold text-2xl sm:text-3xl text-[#0D113E]">
+                  {tenantCerts.length}
+                </div>
+                <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold">
+                  <CheckCircle2 className="w-3 h-3" />
+                  <span>{metrics.whatsappCerts} Delivered via WhatsApp</span>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Live Country Quotas + Revenue Trend */}
+          {/* ANALYTICS ROW 1: Combo Revenue/Shares Graph + Country Donut Pie Chart */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div className="xl:col-span-7 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                  <h2 className="font-heading font-bold text-base text-[#0D113E] flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4 text-[#2563EB]" />
+                    <span>Revenue & Share Velocity (Qurban 1448H)</span>
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Monthly cumulative collections ({currency}) vs booked shares
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 text-[11px] font-semibold">
+                  <span className="inline-flex items-center gap-1.5 text-[#0D113E]">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB]" />
+                    Revenue ({currency})
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-slate-600">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-[#F5C518]" />
+                    Shares
+                  </span>
+                </div>
+              </div>
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={trendData} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="amanahBlueGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#2563EB" stopOpacity={0.28} />
+                        <stop offset="95%" stopColor="#2563EB" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                    <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                    <YAxis yAxisId="left" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                    <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: '#94A3B8' }} axisLine={false} tickLine={false} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#0D113E',
+                        border: 'none',
+                        borderRadius: '12px',
+                        color: '#FFFFFF',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Bar yAxisId="right" dataKey="shares" name="Shares Booked" fill="#F5C518" radius={[6, 6, 0, 0]} barSize={22} />
+                    <Area
+                      yAxisId="left"
+                      type="monotone"
+                      dataKey="revenue"
+                      name={`Revenue (${currency})`}
+                      stroke="#2563EB"
+                      strokeWidth={3}
+                      fillOpacity={1}
+                      fill="url(#amanahBlueGrad)"
+                    />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* Interactive Donut / Pie Chart: Shares by Country */}
+            <div className="xl:col-span-5 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 flex flex-col justify-between">
+              <div className="mb-3">
+                <h2 className="font-heading font-bold text-base text-[#0D113E] flex items-center gap-2">
+                  <PieChartIcon className="w-4 h-4 text-[#E93A7D]" />
+                  <span>Shares by Country & Service</span>
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Live allocation breakdown across active programmes
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-3 flex-1">
+                <div className="sm:col-span-6 h-52 relative">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={countryPieData}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={52}
+                        outerRadius={78}
+                        paddingAngle={3}
+                        strokeWidth={0}
+                      >
+                        {countryPieData.map((_, idx) => (
+                          <Cell key={idx} fill={CHART_PALETTE[idx % CHART_PALETTE.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#0D113E',
+                          border: 'none',
+                          borderRadius: '10px',
+                          color: '#FFFFFF',
+                          fontSize: '12px',
+                        }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                    <span className="font-heading font-extrabold text-xl text-[#0D113E]">
+                      {metrics.activeShares}
+                    </span>
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      Shares
+                    </span>
+                  </div>
+                </div>
+
+                <div className="sm:col-span-6 space-y-2">
+                  {countryPieData.map((item, idx) => {
+                    const pct =
+                      metrics.activeShares === 0
+                        ? 0
+                        : Math.round((item.value / metrics.activeShares) * 100);
+                    return (
+                      <div key={item.name} className="flex items-center justify-between text-xs gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: CHART_PALETTE[idx % CHART_PALETTE.length] }}
+                          />
+                          <span className="font-medium text-slate-700 truncate">{item.name}</span>
+                        </div>
+                        <span className="font-mono-code font-bold text-[#0D113E] shrink-0">
+                          {item.value} ({pct}%)
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ANALYTICS ROW 2: Live Country Quotas + Payment Methods & Pipeline Bar Charts */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
             <div className="xl:col-span-6 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
               <div className="flex items-center justify-between gap-2 mb-4">
@@ -278,14 +590,19 @@ export const AdminDashboardPage: React.FC = () => {
                 {tenantProgrammes.map((prog) => {
                   const pct = Math.min(100, Math.round((prog.shares_sold / prog.quota_limit) * 100));
                   const barColor =
-                    pct >= 85 ? 'bg-rose-500' : pct >= 65 ? 'bg-amber-500' : 'bg-emerald-500';
+                    pct >= 85
+                      ? 'bg-gradient-to-r from-rose-500 to-pink-500'
+                      : pct >= 65
+                      ? 'bg-gradient-to-r from-amber-400 to-orange-500'
+                      : 'bg-gradient-to-r from-emerald-400 to-teal-500';
                   const remaining = prog.quota_limit - prog.shares_sold;
                   return (
                     <div key={prog.id}>
                       <div className="flex items-center justify-between text-xs mb-1.5 gap-2">
                         <span className="font-semibold text-[#0D113E] truncate">{prog.name}</span>
                         <span className="font-mono-code font-semibold text-slate-600 shrink-0">
-                          {prog.shares_sold}/{prog.quota_limit} ({remaining} left)
+                          {prog.shares_sold}/{prog.quota_limit}{' '}
+                          <span className="text-slate-400">({remaining} left)</span>
                         </span>
                       </div>
                       <div className="w-full h-2.5 rounded-full bg-[#F4F6FB] overflow-hidden">
@@ -300,38 +617,72 @@ export const AdminDashboardPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="xl:col-span-6 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
-              <div className="mb-4">
-                <h2 className="font-heading font-bold text-base text-[#0D113E]">
-                  Revenue & Booking Trends (1448H)
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Cumulative verified collections ({currency})
-                </p>
+            {/* Payment Methods & Order Lifecycle Bar Graphs */}
+            <div className="xl:col-span-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 flex flex-col">
+                <div className="mb-3">
+                  <h3 className="font-heading font-bold text-sm text-[#0D113E] flex items-center gap-1.5">
+                    <BarChart3 className="w-4 h-4 text-[#0D113E]" />
+                    <span>Payment Channels ({currency})</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-500">Order volume by payment method</p>
+                </div>
+                <div className="h-52 w-full flex-1">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={paymentMethodData} margin={{ top: 8, right: 6, left: -18, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                      <XAxis dataKey="method" tick={{ fontSize: 10, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                      <YAxis tick={{ fontSize: 10, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#0D113E',
+                          border: 'none',
+                          borderRadius: '10px',
+                          color: '#FFFFFF',
+                          fontSize: '11px',
+                        }}
+                      />
+                      <Bar dataKey="amount" name={currency} radius={[6, 6, 0, 0]} barSize={28}>
+                        {paymentMethodData.map((_, i) => (
+                          <Cell key={i} fill={CHART_PALETTE[i % CHART_PALETTE.length]} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
-              <div className="h-60 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={trendData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="amanahRevGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#0D113E" stopOpacity={0.25} />
-                        <stop offset="95%" stopColor="#0D113E" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                    <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#64748B' }} />
-                    <YAxis tick={{ fontSize: 12, fill: '#64748B' }} />
-                    <Tooltip />
-                    <Area
-                      type="monotone"
-                      dataKey="revenue"
-                      stroke="#0D113E"
-                      strokeWidth={2.5}
-                      fillOpacity={1}
-                      fill="url(#amanahRevGrad)"
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
+
+              <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 flex flex-col">
+                <div className="mb-3">
+                  <h3 className="font-heading font-bold text-sm text-[#0D113E] flex items-center gap-1.5">
+                    <Layers className="w-4 h-4 text-[#E93A7D]" />
+                    <span>Order Lifecycle Pipeline</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-500">Current orders by stage</p>
+                </div>
+                <div className="h-52 w-full flex-1">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={orderPipelineData} layout="vertical" margin={{ top: 4, right: 14, left: 8, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
+                      <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                      <YAxis type="category" dataKey="stage" tick={{ fontSize: 11, fill: '#334155', fontWeight: 600 }} width={68} axisLine={false} tickLine={false} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#0D113E',
+                          border: 'none',
+                          borderRadius: '10px',
+                          color: '#FFFFFF',
+                          fontSize: '11px',
+                        }}
+                      />
+                      <Bar dataKey="count" name="Orders" radius={[0, 6, 6, 0]} barSize={18}>
+                        {orderPipelineData.map((entry, idx) => (
+                          <Cell key={idx} fill={entry.color} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
             </div>
           </div>
@@ -443,27 +794,63 @@ export const AdminDashboardPage: React.FC = () => {
       {/* TAB 2: FINANCE LEDGER */}
       {tab === 'finance' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-card">
-              <div className="text-xs font-semibold text-slate-500 uppercase">Verified Revenue</div>
-              <div className="font-heading font-extrabold text-2xl text-emerald-600 mt-1">
-                {formatCurrency(metrics.totalCollected, currency)}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-card flex flex-col justify-center">
+                <div className="text-xs font-semibold text-slate-500 uppercase">Verified Revenue</div>
+                <div className="font-heading font-extrabold text-2xl text-emerald-600 mt-1">
+                  {formatCurrency(metrics.totalCollected, currency)}
+                </div>
+              </div>
+              <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-card flex flex-col justify-center">
+                <div className="text-xs font-semibold text-slate-500 uppercase">
+                  Pending PayNow
+                </div>
+                <div className="font-heading font-extrabold text-2xl text-amber-600 mt-1">
+                  {metrics.pendingPaynow.length}
+                </div>
+              </div>
+              <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-card flex flex-col justify-center">
+                <div className="text-xs font-semibold text-slate-500 uppercase">
+                  Overdue Watchlist
+                </div>
+                <div className="font-heading font-extrabold text-2xl text-rose-600 mt-1">
+                  {metrics.overduePayments.length}
+                </div>
               </div>
             </div>
-            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-card">
-              <div className="text-xs font-semibold text-slate-500 uppercase">
-                Pending PayNow Verification
+
+            <div className="lg:col-span-4 bg-white rounded-2xl border border-[#E2E8F0] p-4 shadow-card flex items-center gap-3">
+              <div className="w-24 h-24 shrink-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={financeStatusPie}
+                      dataKey="value"
+                      innerRadius={26}
+                      outerRadius={42}
+                      paddingAngle={3}
+                      strokeWidth={0}
+                    >
+                      {financeStatusPie.map((entry, idx) => (
+                        <Cell key={idx} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                  </PieChart>
+                </ResponsiveContainer>
               </div>
-              <div className="font-heading font-extrabold text-2xl text-amber-600 mt-1">
-                {metrics.pendingPaynow.length}
-              </div>
-            </div>
-            <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-card">
-              <div className="text-xs font-semibold text-slate-500 uppercase">
-                Overdue Instalments Watchlist
-              </div>
-              <div className="font-heading font-extrabold text-2xl text-rose-600 mt-1">
-                {metrics.overduePayments.length}
+              <div className="space-y-1.5 text-xs flex-1">
+                <div className="font-heading font-bold text-[#0D113E]">Reconciliation Split</div>
+                {financeStatusPie.map((item) => (
+                  <div key={item.name} className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-slate-600">
+                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: item.color }} />
+                      {item.name}
+                    </span>
+                    <span className="font-bold text-[#0D113E]">{item.value}</span>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
@@ -625,14 +1012,15 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
           </div>
 
+          {/* Livestock Weight Comparison Bar Chart */}
           <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div>
                 <h2 className="font-heading font-bold text-base text-[#0D113E]">
-                  Livestock Breeding & Slaughter Readiness Monitor
+                  Live Herd Weight Profile (kg)
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Synced in real time with field updates from the Farm Partner PWA
+                  Latest field weights synced from Farm Partner PWA
                 </p>
               </div>
               <Link
@@ -643,7 +1031,35 @@ export const AdminDashboardPage: React.FC = () => {
                 <span>Open Farm Partner PWA</span>
               </Link>
             </div>
+            <div className="h-52 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={farmWeightData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="code" tick={{ fontSize: 11, fill: '#334155' }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#0D113E',
+                      border: 'none',
+                      borderRadius: '10px',
+                      color: '#FFFFFF',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Bar dataKey="weight" name="Weight (kg)" radius={[8, 8, 0, 0]} barSize={36}>
+                    {farmWeightData.map((_, idx) => (
+                      <Cell key={idx} fill={CHART_PALETTE[idx % CHART_PALETTE.length]} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
 
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+            <h2 className="font-heading font-bold text-base text-[#0D113E] mb-4">
+              Livestock Breeding & Slaughter Readiness Monitor
+            </h2>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
