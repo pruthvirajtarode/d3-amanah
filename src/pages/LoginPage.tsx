@@ -128,11 +128,11 @@ export const LoginPage: React.FC = () => {
         {/* Top: Crisp Brand Lockup & Hero */}
         <div className="relative z-10 space-y-5">
           <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl overflow-hidden shadow-lg ring-2 ring-white/20 shrink-0 bg-[#0D113E]">
+            <div className="w-14 h-12 rounded-2xl overflow-hidden shadow-lg ring-2 ring-white/25 shrink-0 bg-white p-1 flex items-center justify-center">
               <img
                 src="/d3-logo.png"
                 alt="Daredevil Digital D3 Amanah"
-                className="w-full h-full object-cover"
+                className="w-full h-full object-contain"
               />
             </div>
             <div>

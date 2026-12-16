@@ -79,7 +79,7 @@ export const ParticipantPortalPage: React.FC = () => {
             <img
               src={activeTenant?.logo_url || '/d3-logo.png'}
               alt={activeTenant?.brand_name}
-              className="w-10 h-10 rounded-xl bg-white/10 p-1 object-contain shrink-0"
+              className="w-11 h-10 rounded-xl bg-white p-1 object-contain shrink-0 shadow-xs"
             />
             <div className="min-w-0">
               <div className="font-heading font-bold text-sm sm:text-base truncate">

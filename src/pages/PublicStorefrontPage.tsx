@@ -119,7 +119,7 @@ export const PublicStorefrontPage: React.FC = () => {
             <img
               src={tenant.logo_url || '/d3-logo.png'}
               alt={tenant.brand_name}
-              className="w-11 h-11 rounded-xl bg-white/10 p-1 object-contain shrink-0"
+              className="w-12 h-11 rounded-xl bg-white p-1 object-contain shrink-0 shadow-xs"
             />
             <div className="min-w-0">
               <h1 className="font-heading font-extrabold text-base sm:text-lg truncate">

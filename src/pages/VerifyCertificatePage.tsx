@@ -23,7 +23,7 @@ export const VerifyCertificatePage: React.FC = () => {
             <img
               src={tenant?.logo_url || '/d3-logo.png'}
               alt={tenant?.brand_name || 'D3 Amanah'}
-              className="w-10 h-10 rounded-xl bg-white/10 p-1 object-contain"
+              className="w-11 h-10 rounded-xl bg-white p-1 object-contain shadow-xs"
             />
             <div>
               <div className="font-heading font-bold text-base">

@@ -495,14 +495,11 @@ export const SuperAdminPage: React.FC = () => {
                 <div>
                   <div className="flex items-start justify-between gap-3 mb-4">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className="w-12 h-12 rounded-xl overflow-hidden shrink-0 ring-2 ring-slate-200"
-                        style={{ backgroundColor: tenant.primary_color }}
-                      >
+                      <div className="w-12 h-12 rounded-xl overflow-hidden shrink-0 bg-white p-1 border border-[#E2E8F0] shadow-xs flex items-center justify-center">
                         <img
                           src={tenant.logo_url || '/d3-logo.png'}
                           alt={tenant.brand_name}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-contain"
                         />
                       </div>
                       <div className="min-w-0">

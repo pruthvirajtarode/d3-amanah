@@ -115,11 +115,11 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
           className="flex items-center gap-3 min-w-0"
           title={activeTenant?.brand_name || 'D3 Amanah'}
         >
-          <div className="w-9 h-9 rounded-xl overflow-hidden ring-1 ring-white/20 shrink-0 bg-[#0D113E]">
+          <div className="w-10 h-10 rounded-xl overflow-hidden shadow-sm ring-1 ring-white/25 shrink-0 bg-white p-1 flex items-center justify-center">
             <img
               src={activeTenant?.logo_url || '/d3-logo.png'}
               alt="D3 Amanah Logo"
-              className="w-full h-full object-cover"
+              className="w-full h-full object-contain"
             />
           </div>
           {!isCompact && (

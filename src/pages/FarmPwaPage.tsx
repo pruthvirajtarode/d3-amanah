@@ -167,7 +167,7 @@ export const FarmPwaPage: React.FC = () => {
             <img
               src={activeTenant?.logo_url || '/d3-logo.png'}
               alt="Farm PWA"
-              className="w-9 h-9 rounded-lg bg-white/10 p-1 object-contain shrink-0"
+              className="w-10 h-9 rounded-xl bg-white p-1 object-contain shrink-0 shadow-xs"
             />
             <div className="min-w-0">
               <div className="font-heading font-bold text-sm truncate">
