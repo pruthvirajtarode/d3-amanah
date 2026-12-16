@@ -56,7 +56,7 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
       className="flex flex-col h-full text-white select-none"
       style={{ backgroundColor: 'var(--brand-primary, #0D113E)' }}
     >
-      <div className="flex items-center justify-between px-5 py-5 border-b border-white/10">
+      <div className="flex items-center justify-between px-4 py-4 border-b border-white/10 shrink-0">
         <Link to={isSuperAdmin && !isImpersonating ? '/super-admin' : '/admin'} className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 rounded-xl overflow-hidden ring-1 ring-white/20 shrink-0 bg-[#0D113E]">
             <img
@@ -84,7 +84,7 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-0.5">
         {navItems.map((item) => {
           const Icon = item.icon;
           return (
@@ -94,7 +94,7 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
               end={item.end}
               onClick={() => setMobileOpen(false)}
               className={({ isActive }) =>
-                `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                `flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-medium transition-colors ${
                   isActive
                     ? 'bg-white/15 text-white shadow-sm'
                     : 'text-white/75 hover:text-white hover:bg-white/10'
@@ -107,11 +107,11 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
           );
         })}
 
-        <div className="pt-4 mt-4 border-t border-white/10 space-y-1">
+        <div className="pt-3 mt-3 border-t border-white/10 space-y-0.5">
           <Link
             to="/farm"
             onClick={() => setMobileOpen(false)}
-            className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-white/80 hover:text-white hover:bg-white/10"
+            className="flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-medium text-white/80 hover:text-white hover:bg-white/10"
           >
             <Smartphone className="w-4 h-4 shrink-0 text-[#F5C518]" />
             <span className="truncate">Farm Partner PWA</span>
@@ -120,7 +120,7 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
             <Link
               to={`/book/${activeTenant.slug}`}
               onClick={() => setMobileOpen(false)}
-              className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-white/80 hover:text-white hover:bg-white/10"
+              className="flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-medium text-white/80 hover:text-white hover:bg-white/10"
             >
               <ExternalLink className="w-4 h-4 shrink-0 text-[#E93A7D]" />
               <span className="truncate">Public Storefront</span>
@@ -129,8 +129,8 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
         </div>
       </nav>
 
-      <div className="p-4 border-t border-white/10">
-        <div className="px-3 py-2.5 rounded-xl bg-white/5 mb-3">
+      <div className="p-3.5 border-t border-white/10 shrink-0">
+        <div className="px-3 py-2 rounded-xl bg-white/5 mb-2.5">
           <div className="text-xs font-semibold text-white truncate">{session?.fullName}</div>
           <div className="text-[11px] text-white/60 truncate">{session?.email}</div>
           <div className="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-[#F5C518]/20 text-[#F5C518]">
@@ -140,7 +140,7 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
         <button
           type="button"
           onClick={handleSignOut}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/20 text-white transition-colors"
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/20 text-white transition-colors"
         >
           <LogOut className="w-4 h-4" />
           <span>Sign Out / Switch</span>
@@ -150,9 +150,9 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F4F6FB] text-[#0D113E] max-w-full overflow-x-hidden">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 sidebar-dvh z-30">
+    <div className="min-h-screen flex bg-[#F4F6FB] text-[#0D113E] max-w-full overflow-x-clip">
+      {/* Desktop Fixed Full-Height Sidebar */}
+      <aside className="hidden lg:block fixed inset-y-0 left-0 w-64 sidebar-dvh z-30 shadow-elevated">
         {SidebarContent}
       </aside>
 
@@ -170,7 +170,7 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
       )}
 
       {/* Main Content */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col lg:pl-64">
         {isImpersonating && activeTenant && (
           <div className="bg-[#F5C518] text-[#0D113E] px-4 py-2 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 no-print">
             <span>
