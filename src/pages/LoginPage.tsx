@@ -3,7 +3,6 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   Building2,
-  CheckCircle2,
   Eye,
   EyeOff,
   ExternalLink,
@@ -13,7 +12,6 @@ import {
   Mail,
   ShieldCheck,
   Smartphone,
-  Sparkles,
   UserCheck,
 } from 'lucide-react';
 import { useAmanah } from '../context/AmanahContext';
@@ -114,89 +112,45 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden grid lg:grid-cols-12 bg-[#F4F6FB]">
       {/* Left Executive Brand Panel */}
-      <div className="lg:col-span-5 min-w-0 bg-gradient-to-br from-[#0D113E] via-[#11164D] to-[#151B54] text-white px-5 py-7 sm:px-10 lg:px-10 lg:py-9 flex flex-col justify-between relative overflow-hidden">
-        {/* Ambient Brand Glows */}
-        <div
-          className="absolute -top-28 -right-28 w-80 h-80 rounded-full opacity-25 blur-3xl pointer-events-none"
-          style={{ background: 'radial-gradient(circle, #E93A7D 0%, transparent 70%)' }}
-        />
-        <div
-          className="absolute -bottom-28 -left-24 w-80 h-80 rounded-full opacity-20 blur-3xl pointer-events-none"
-          style={{ background: 'radial-gradient(circle, #F5C518 0%, transparent 70%)' }}
-        />
-
-        {/* Top: Crisp Brand Lockup & Hero */}
-        <div className="relative z-10 space-y-5">
-          <div className="flex items-center gap-3.5">
-            <div className="w-14 h-12 rounded-2xl overflow-hidden shadow-lg ring-2 ring-white/25 shrink-0 bg-white p-1 flex items-center justify-center">
-              <img
-                src="/d3-logo.png"
-                alt="Daredevil Digital D3 Amanah"
-                className="w-full h-full object-contain"
-              />
-            </div>
-            <div>
-              <div className="font-heading font-extrabold text-xl tracking-tight text-white leading-tight">
-                D3 Amanah
-              </div>
-              <div className="text-xs text-white/70 font-medium">
-                by Daredevil Digital (Singapore)
-              </div>
-            </div>
+      <div className="lg:col-span-5 min-w-0 bg-gradient-to-br from-[#0D113E] via-[#11164D] to-[#151B54] text-white px-6 py-8 sm:px-10 lg:px-12 lg:py-10 flex flex-col justify-between relative overflow-hidden">
+        {/* Top: Crisp White-Badge D3 Brand Lockup */}
+        <div className="relative z-10 flex items-center gap-3.5">
+          <div className="w-14 h-12 rounded-2xl overflow-hidden shadow-lg ring-2 ring-white/25 shrink-0 bg-white p-1 flex items-center justify-center">
+            <img
+              src="/d3-logo.png"
+              alt="Daredevil Digital D3 Amanah"
+              className="w-full h-full object-contain"
+            />
           </div>
-
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[#F5C518] text-xs font-semibold">
-            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-            <span>Qurban 1448H & Year-Round Aqiqah SaaS</span>
-          </div>
-
           <div>
-            <h1 className="font-heading font-extrabold text-2xl sm:text-3xl xl:text-[34px] leading-[1.15] tracking-tight text-white mb-3">
-              Multi-Tenant Qurban & Aqiqah Operations Cloud
-            </h1>
-            <p className="text-xs sm:text-sm text-white/75 leading-relaxed">
-              Built in Singapore for mosques, Islamic agencies, and charities across Singapore and
-              Malaysia. Zero overselling, automatic 1/7 cattle share pooling, PayNow reconciliation,
-              Farm Partner PWA, and instant QR certificates.
-            </p>
-          </div>
-
-          {/* Key Capabilities */}
-          <div className="space-y-2.5 text-xs sm:text-sm pt-1">
-            {[
-              'Hard quota caps & automatic 7-slot cow share pooling',
-              'Singapore cold-chain delivery zone dispatch & PayNow UEN ledger',
-              'White-label storefronts, HMAC webhooks & PDPA audit trails',
-            ].map((item) => (
-              <div key={item} className="flex items-start gap-2.5 text-white/90">
-                <CheckCircle2 className="w-4 h-4 text-[#F5C518] shrink-0 mt-0.5" />
-                <span>{item}</span>
-              </div>
-            ))}
-          </div>
-
-          {/* Executive Metrics Strip (Eliminates dead whitespace & adds visual depth) */}
-          <div className="grid grid-cols-3 gap-2.5 pt-2">
-            <div className="rounded-xl bg-white/[0.07] border border-white/10 p-3">
-              <div className="font-heading font-extrabold text-base text-[#F5C518]">100%</div>
-              <div className="text-[11px] text-white/70 leading-tight mt-0.5">Zero Overselling</div>
+            <div className="font-heading font-extrabold text-xl tracking-tight text-white leading-tight">
+              D3 Amanah
             </div>
-            <div className="rounded-xl bg-white/[0.07] border border-white/10 p-3">
-              <div className="font-heading font-extrabold text-base text-white">1/7 Pool</div>
-              <div className="text-[11px] text-white/70 leading-tight mt-0.5">Auto Cow Batching</div>
-            </div>
-            <div className="rounded-xl bg-white/[0.07] border border-white/10 p-3">
-              <div className="font-heading font-extrabold text-base text-emerald-400">SG / MY</div>
-              <div className="text-[11px] text-white/70 leading-tight mt-0.5">SGD & MYR Ready</div>
+            <div className="text-xs text-white/70 font-medium">
+              Daredevil Digital · Singapore
             </div>
           </div>
         </div>
 
-        {/* Bottom: Live Public Storefront Previews */}
-        <div className="relative z-10 pt-5 mt-6 border-t border-white/15">
+        {/* Center: Clean Editorial Product Statement */}
+        <div className="relative z-10 my-10 lg:my-0 space-y-4 max-w-md">
+          <div className="text-xs font-bold uppercase tracking-[0.2em] text-[#F5C518]">
+            Qurban 1448H & Aqiqah Operations
+          </div>
+          <h1 className="font-heading font-extrabold text-3xl sm:text-4xl leading-[1.15] tracking-tight text-white">
+            Operations & Finance Platform for Islamic Agencies
+          </h1>
+          <p className="text-sm text-white/75 leading-relaxed">
+            Manage country quotas, 1/7 cattle share pooling, PayNow reconciliation, Singapore
+            cold-chain delivery zones, farm updates, and QR digital certificates from one workspace.
+          </p>
+        </div>
+
+        {/* Bottom: Live Public Storefront Links */}
+        <div className="relative z-10 pt-5 border-t border-white/15">
           <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-white/60 mb-2.5 font-semibold">
             <Globe className="w-3.5 h-3.5 text-[#F5C518]" />
-            <span>Live Public Storefront Previews</span>
+            <span>Public Booking Storefronts</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {state.tenants.map((t) => (
@@ -270,11 +224,11 @@ export const LoginPage: React.FC = () => {
                 </h2>
                 <p className="text-xs text-slate-500 mt-1">
                   {mode === 'admin' &&
-                    'Authenticated via salted SHA-256 verification with 5-attempt lockout protection.'}
+                    'Sign in to manage agencies, country quotas, orders, deliveries, and finance.'}
                   {mode === 'farm' &&
-                    'Routes directly to the mobile-first Farm Partner PWA scoped to your assigned location.'}
+                    'Sign in to update livestock weights, health checks, photos, and slaughter dates.'}
                   {mode === 'participant' &&
-                    'Strictly isolated per order. Check livestock progress, delivery slot, and QR certificate.'}
+                    'View your order status, livestock updates, delivery slot, and QR certificate.'}
                 </p>
               </div>
 
@@ -444,9 +398,8 @@ export const LoginPage: React.FC = () => {
               {/* Interactive Demo Walkthrough Launcher (Zero plaintext passwords stored) */}
               <div className="mt-5 pt-5 border-t border-[#E2E8F0]">
                 <div className="flex items-center justify-between mb-3">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    <Sparkles className="w-3.5 h-3.5 text-[#E93A7D]" />
-                    Interactive Demo Walkthrough
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Demo Walkthrough Accounts
                   </span>
                   <span className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-2.5 py-0.5 rounded-full font-bold">
                     1-Click Role Preview

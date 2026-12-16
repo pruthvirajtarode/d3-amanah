@@ -12,7 +12,6 @@ import {
   PieChart as PieChartIcon,
   PlayCircle,
   Plus,
-  Sparkles,
   TrendingUp,
 } from 'lucide-react';
 import {
@@ -317,7 +316,7 @@ export const SuperAdminPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div>
                 <h2 className="font-heading font-bold text-base text-[#0D113E] flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[#E93A7D]" />
+                  <TrendingUp className="w-4 h-4 text-[#2563EB]" />
                   <span>Multi-Tenant Cloud GMV & Share Growth</span>
                 </h2>
                 <p className="text-xs text-slate-500">
