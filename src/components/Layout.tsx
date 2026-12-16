@@ -1,18 +1,22 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   Award,
   Building2,
+  ChevronDown,
   CreditCard,
   ExternalLink,
   Layers,
   LayoutDashboard,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   ShoppingBag,
   Smartphone,
   Truck,
+  UserCheck,
   Webhook,
   X,
 } from 'lucide-react';
@@ -24,15 +28,59 @@ interface LayoutProps {
   subtitle?: string;
 }
 
+const SIDEBAR_STORAGE_KEY = 'd3_amanah_sidebar_collapsed_v1';
+
+function getInitials(name?: string): string {
+  if (!name) return 'D3';
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
 export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }) => {
   const { session, activeTenant, cloudStatus, signOut, impersonateTenant } = useAmanah();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
   const isSuperAdmin = session?.role === 'd3_super_admin';
   const isImpersonating = Boolean(session?.impersonatingTenantId);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, String(collapsed));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [collapsed]);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
+        setProfileOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setProfileOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
   const handleSignOut = () => {
+    setProfileOpen(false);
     signOut();
     navigate('/login', { replace: true });
   };
@@ -51,13 +99,22 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
     { to: '/admin/settings', label: 'Branding & Team', icon: Settings },
   ];
 
-  const SidebarContent = (
+  const renderSidebar = (isCompact: boolean) => (
     <div
       className="flex flex-col h-full text-white select-none"
       style={{ backgroundColor: 'var(--brand-primary, #0D113E)' }}
     >
-      <div className="flex items-center justify-between px-4 py-4 border-b border-white/10 shrink-0">
-        <Link to={isSuperAdmin && !isImpersonating ? '/super-admin' : '/admin'} className="flex items-center gap-3 min-w-0">
+      {/* Sidebar Brand Header + Desktop Collapse/Expand Toggle */}
+      <div
+        className={`flex items-center border-b border-white/10 shrink-0 ${
+          isCompact ? 'justify-center px-2 py-4 flex-col gap-3' : 'justify-between px-4 py-4 gap-2'
+        }`}
+      >
+        <Link
+          to={isSuperAdmin && !isImpersonating ? '/super-admin' : '/admin'}
+          className="flex items-center gap-3 min-w-0"
+          title={activeTenant?.brand_name || 'D3 Amanah'}
+        >
           <div className="w-9 h-9 rounded-xl overflow-hidden ring-1 ring-white/20 shrink-0 bg-[#0D113E]">
             <img
               src={activeTenant?.logo_url || '/d3-logo.png'}
@@ -65,15 +122,38 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
               className="w-full h-full object-cover"
             />
           </div>
-          <div className="min-w-0">
-            <div className="font-heading font-bold text-sm tracking-tight text-white truncate">
-              {isSuperAdmin && !isImpersonating ? 'D3 Amanah Cloud' : activeTenant?.brand_name || 'D3 Amanah'}
+          {!isCompact && (
+            <div className="min-w-0">
+              <div className="font-heading font-bold text-sm tracking-tight text-white truncate">
+                {isSuperAdmin && !isImpersonating
+                  ? 'D3 Amanah Cloud'
+                  : activeTenant?.brand_name || 'D3 Amanah'}
+              </div>
+              <div className="text-[11px] text-white/60 truncate">
+                {isSuperAdmin && !isImpersonating
+                  ? 'Daredevil Digital SaaS'
+                  : `Qurban 1448H | ${activeTenant?.currency || 'SGD'}`}
+              </div>
             </div>
-            <div className="text-[11px] text-white/60 truncate">
-              {isSuperAdmin && !isImpersonating ? 'Daredevil Digital SaaS' : `Qurban 1448H | ${activeTenant?.currency || 'SGD'}`}
-            </div>
-          </div>
+          )}
         </Link>
+
+        {/* Desktop Collapse/Expand Sidebar Toggle */}
+        <button
+          type="button"
+          onClick={() => setCollapsed((prev) => !prev)}
+          className="hidden lg:inline-flex items-center justify-center p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors shrink-0"
+          aria-label={isCompact ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={isCompact ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {isCompact ? (
+            <PanelLeftOpen className="w-4 h-4 text-[#F5C518]" />
+          ) : (
+            <PanelLeftClose className="w-4 h-4" />
+          )}
+        </button>
+
+        {/* Mobile Drawer Close */}
         <button
           type="button"
           onClick={() => setMobileOpen(false)}
@@ -84,7 +164,8 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-0.5">
+      {/* Navigation Links */}
+      <nav className={`flex-1 overflow-y-auto py-3 space-y-0.5 ${isCompact ? 'px-2' : 'px-3'}`}>
         {navItems.map((item) => {
           const Icon = item.icon;
           return (
@@ -93,8 +174,11 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
               to={item.to}
               end={item.end}
               onClick={() => setMobileOpen(false)}
+              title={isCompact ? item.label : undefined}
               className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-medium transition-colors ${
+                `flex items-center rounded-xl text-[13px] font-medium transition-colors ${
+                  isCompact ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2'
+                } ${
                   isActive
                     ? 'bg-white/15 text-white shadow-sm'
                     : 'text-white/75 hover:text-white hover:bg-white/10'
@@ -102,7 +186,7 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
               }
             >
               <Icon className="w-4 h-4 shrink-0" />
-              <span className="truncate">{item.label}</span>
+              {!isCompact && <span className="truncate">{item.label}</span>}
             </NavLink>
           );
         })}
@@ -111,49 +195,74 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
           <Link
             to="/farm"
             onClick={() => setMobileOpen(false)}
-            className="flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-medium text-white/80 hover:text-white hover:bg-white/10"
+            title={isCompact ? 'Farm Partner PWA' : undefined}
+            className={`flex items-center rounded-xl text-[13px] font-medium text-white/80 hover:text-white hover:bg-white/10 ${
+              isCompact ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2'
+            }`}
           >
             <Smartphone className="w-4 h-4 shrink-0 text-[#F5C518]" />
-            <span className="truncate">Farm Partner PWA</span>
+            {!isCompact && <span className="truncate">Farm Partner PWA</span>}
           </Link>
           {activeTenant && (
             <Link
               to={`/book/${activeTenant.slug}`}
               onClick={() => setMobileOpen(false)}
-              className="flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-medium text-white/80 hover:text-white hover:bg-white/10"
+              title={isCompact ? 'Public Storefront' : undefined}
+              className={`flex items-center rounded-xl text-[13px] font-medium text-white/80 hover:text-white hover:bg-white/10 ${
+                isCompact ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2'
+              }`}
             >
               <ExternalLink className="w-4 h-4 shrink-0 text-[#E93A7D]" />
-              <span className="truncate">Public Storefront</span>
+              {!isCompact && <span className="truncate">Public Storefront</span>}
             </Link>
           )}
         </div>
       </nav>
 
-      <div className="p-3.5 border-t border-white/10 shrink-0">
-        <div className="px-3 py-2 rounded-xl bg-white/5 mb-2.5">
-          <div className="text-xs font-semibold text-white truncate">{session?.fullName}</div>
-          <div className="text-[11px] text-white/60 truncate">{session?.email}</div>
-          <div className="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-[#F5C518]/20 text-[#F5C518]">
-            {session?.role.replace(/_/g, ' ')}
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={handleSignOut}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/20 text-white transition-colors"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>Sign Out / Switch</span>
-        </button>
+      {/* Footer User Card */}
+      <div className={`border-t border-white/10 shrink-0 ${isCompact ? 'p-2' : 'p-3.5'}`}>
+        {!isCompact ? (
+          <>
+            <div className="px-3 py-2 rounded-xl bg-white/5 mb-2.5">
+              <div className="text-xs font-semibold text-white truncate">{session?.fullName}</div>
+              <div className="text-[11px] text-white/60 truncate">{session?.email}</div>
+              <div className="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-[#F5C518]/20 text-[#F5C518]">
+                {session?.role.replace(/_/g, ' ')}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/20 text-white transition-colors"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Sign Out / Switch</span>
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={handleSignOut}
+            title="Sign Out / Switch"
+            aria-label="Sign Out"
+            className="w-full flex items-center justify-center p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        )}
       </div>
     </div>
   );
 
   return (
     <div className="min-h-screen flex bg-[#F4F6FB] text-[#0D113E] max-w-full overflow-x-clip">
-      {/* Desktop Fixed Full-Height Sidebar */}
-      <aside className="hidden lg:block fixed inset-y-0 left-0 w-64 sidebar-dvh z-30 shadow-elevated">
-        {SidebarContent}
+      {/* Desktop Fixed Full-Height Collapsible Sidebar */}
+      <aside
+        className={`hidden lg:block fixed inset-y-0 left-0 sidebar-dvh z-30 shadow-elevated transition-all duration-200 ${
+          collapsed ? 'w-[72px]' : 'w-64'
+        }`}
+      >
+        {renderSidebar(collapsed)}
       </aside>
 
       {/* Mobile Drawer */}
@@ -164,13 +273,17 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
             onClick={() => setMobileOpen(false)}
           />
           <div className="relative w-72 max-w-[85vw] sidebar-dvh z-10 shadow-2xl">
-            {SidebarContent}
+            {renderSidebar(false)}
           </div>
         </div>
       )}
 
       {/* Main Content */}
-      <div className="flex-1 min-w-0 flex flex-col lg:pl-64">
+      <div
+        className={`flex-1 min-w-0 flex flex-col transition-all duration-200 ${
+          collapsed ? 'lg:pl-[72px]' : 'lg:pl-64'
+        }`}
+      >
         {isImpersonating && activeTenant && (
           <div className="bg-[#F5C518] text-[#0D113E] px-4 py-2 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 no-print">
             <span>
@@ -189,7 +302,7 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
           </div>
         )}
 
-        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-[#E2E8F0] px-4 sm:px-6 lg:px-8 py-3.5 no-print">
+        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-[#E2E8F0] px-4 sm:px-6 lg:px-8 py-3 no-print">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -200,6 +313,19 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
               >
                 <Menu className="w-5 h-5" />
               </button>
+              <button
+                type="button"
+                onClick={() => setCollapsed((prev) => !prev)}
+                className="hidden lg:inline-flex p-2 rounded-xl border border-[#E2E8F0] text-[#0D113E] hover:bg-[#F4F6FB] transition-colors"
+                aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                title={collapsed ? 'Open Sidebar' : 'Close Sidebar'}
+              >
+                {collapsed ? (
+                  <PanelLeftOpen className="w-4 h-4" />
+                ) : (
+                  <PanelLeftClose className="w-4 h-4" />
+                )}
+              </button>
               <div className="min-w-0">
                 <h1 className="font-heading font-bold text-lg sm:text-xl text-[#0D113E] truncate">
                   {title}
@@ -209,9 +335,11 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
                 )}
               </div>
             </div>
+
             <div className="flex items-center gap-2 shrink-0">
+              {/* Live Supabase Cloud Status Pill */}
               <span
-                className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold border ${
+                className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold border ${
                   cloudStatus === 'synced'
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                     : cloudStatus === 'connecting'
@@ -238,8 +366,9 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
                 {cloudStatus === 'schema_pending' && 'Run SQL Migration'}
                 {cloudStatus === 'offline_demo' && 'Local Demo Mode'}
               </span>
+
               {activeTenant && (
-                <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F4F6FB] border border-[#E2E8F0] text-[#0D113E]">
+                <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F4F6FB] border border-[#E2E8F0] text-[#0D113E]">
                   <span
                     className="w-2 h-2 rounded-full"
                     style={{ backgroundColor: activeTenant.accent_color }}
@@ -247,6 +376,108 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
                   {activeTenant.country} | {activeTenant.currency}
                 </span>
               )}
+
+              {/* Top-Right Profile Dropdown Pill */}
+              <div className="relative" ref={profileRef}>
+                <button
+                  type="button"
+                  onClick={() => setProfileOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-[#F4F6FB] hover:bg-slate-200/70 border border-[#E2E8F0] transition-colors"
+                  aria-expanded={profileOpen}
+                  aria-label="Open profile menu"
+                >
+                  <span className="w-7 h-7 rounded-full bg-[#0D113E] text-[#F5C518] font-heading font-bold text-xs flex items-center justify-center shrink-0">
+                    {getInitials(session?.fullName)}
+                  </span>
+                  <span className="hidden sm:inline text-xs font-bold text-[#0D113E] max-w-[130px] truncate">
+                    {session?.fullName || 'Account'}
+                  </span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-slate-500 transition-transform ${
+                      profileOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {profileOpen && (
+                  <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white border border-[#E2E8F0] shadow-2xl overflow-hidden z-50">
+                    <div className="p-4 bg-[#F8FAFC] border-b border-[#E2E8F0]">
+                      <div className="flex items-center gap-3">
+                        <span className="w-10 h-10 rounded-full bg-[#0D113E] text-[#F5C518] font-heading font-extrabold text-sm flex items-center justify-center shrink-0">
+                          {getInitials(session?.fullName)}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-[#0D113E] truncate">
+                            {session?.fullName}
+                          </div>
+                          <div className="text-xs text-slate-500 truncate">{session?.email}</div>
+                        </div>
+                      </div>
+                      <div className="mt-2.5 inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#0D113E] text-[#F5C518]">
+                        {session?.role.replace(/_/g, ' ')}
+                      </div>
+                    </div>
+
+                    <div className="p-1.5 space-y-0.5 text-xs">
+                      {isSuperAdmin && (
+                        <Link
+                          to="/super-admin"
+                          onClick={() => setProfileOpen(false)}
+                          className="flex items-center gap-2.5 px-3 py-2 rounded-xl font-semibold text-[#0D113E] hover:bg-[#F4F6FB]"
+                        >
+                          <Building2 className="w-4 h-4 text-[#2563EB]" />
+                          <span>SaaS Agencies Console</span>
+                        </Link>
+                      )}
+                      <Link
+                        to="/admin"
+                        onClick={() => setProfileOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl font-semibold text-[#0D113E] hover:bg-[#F4F6FB]"
+                      >
+                        <LayoutDashboard className="w-4 h-4 text-emerald-600" />
+                        <span>Executive Dashboard</span>
+                      </Link>
+                      <Link
+                        to="/admin/settings"
+                        onClick={() => setProfileOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl font-semibold text-[#0D113E] hover:bg-[#F4F6FB]"
+                      >
+                        <Settings className="w-4 h-4 text-slate-500" />
+                        <span>Branding & Team Settings</span>
+                      </Link>
+                      {activeTenant && (
+                        <Link
+                          to={`/book/${activeTenant.slug}`}
+                          onClick={() => setProfileOpen(false)}
+                          className="flex items-center gap-2.5 px-3 py-2 rounded-xl font-semibold text-[#0D113E] hover:bg-[#F4F6FB]"
+                        >
+                          <ExternalLink className="w-4 h-4 text-[#E93A7D]" />
+                          <span>Public Storefront</span>
+                        </Link>
+                      )}
+                      <Link
+                        to="/login?mode=participant"
+                        onClick={() => setProfileOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl font-semibold text-[#0D113E] hover:bg-[#F4F6FB]"
+                      >
+                        <UserCheck className="w-4 h-4 text-amber-500" />
+                        <span>Participant Portal Preview</span>
+                      </Link>
+                    </div>
+
+                    <div className="p-1.5 border-t border-[#E2E8F0]">
+                      <button
+                        type="button"
+                        onClick={handleSignOut}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors"
+                      >
+                        <LogOut className="w-4 h-4" />
+                        <span>Sign Out</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </header>
