@@ -58,11 +58,13 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
     >
       <div className="flex items-center justify-between px-5 py-5 border-b border-white/10">
         <Link to={isSuperAdmin && !isImpersonating ? '/super-admin' : '/admin'} className="flex items-center gap-3 min-w-0">
-          <img
-            src={activeTenant?.logo_url || '/d3-logo.png'}
-            alt="D3 Amanah Logo"
-            className="w-9 h-9 rounded-lg object-contain bg-white/10 p-1 shrink-0"
-          />
+          <div className="w-9 h-9 rounded-xl overflow-hidden ring-1 ring-white/20 shrink-0 bg-[#0D113E]">
+            <img
+              src={activeTenant?.logo_url || '/d3-logo.png'}
+              alt="D3 Amanah Logo"
+              className="w-full h-full object-cover"
+            />
+          </div>
           <div className="min-w-0">
             <div className="font-heading font-bold text-sm tracking-tight text-white truncate">
               {isSuperAdmin && !isImpersonating ? 'D3 Amanah Cloud' : activeTenant?.brand_name || 'D3 Amanah'}
