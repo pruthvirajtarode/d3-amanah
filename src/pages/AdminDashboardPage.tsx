@@ -250,23 +250,24 @@ export const AdminDashboardPage: React.FC = () => {
     >
       {/* 3 Sub-Dashboard Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-        <div className="inline-flex p-1 bg-white rounded-2xl border border-[#E2E8F0] shadow-card overflow-x-auto max-w-full">
+        <div className="inline-flex flex-wrap sm:flex-nowrap p-1 bg-white rounded-2xl border border-[#E2E8F0] shadow-card max-w-full">
           {[
-            { id: 'overview', label: '1. Overview' },
-            { id: 'finance', label: '2. Finance Ledger' },
-            { id: 'farm', label: '3. Farm & Breeding Monitor' },
+            { id: 'overview', label: '1. Overview', short: '1. Overview' },
+            { id: 'finance', label: '2. Finance Ledger', short: '2. Finance' },
+            { id: 'farm', label: '3. Farm & Breeding Monitor', short: '3. Farm Monitor' },
           ].map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setTab(item.id as DashboardTab)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
+              className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
                 tab === item.id
                   ? 'bg-[#0D113E] text-white shadow-xs'
                   : 'text-slate-600 hover:bg-[#F4F6FB]'
               }`}
             >
-              {item.label}
+              <span className="sm:hidden">{item.short}</span>
+              <span className="hidden sm:inline">{item.label}</span>
             </button>
           ))}
         </div>

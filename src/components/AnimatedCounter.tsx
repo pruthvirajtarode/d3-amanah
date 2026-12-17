@@ -24,8 +24,8 @@ export const AnimatedCounter: React.FC<AnimatedCounterProps> = ({
     const targetVal = Number.isFinite(value) ? value : 0;
 
     const tick = (now: number) => {
-      const elapsed = now - startTime;
-      const progress = Math.min(1, elapsed / durationMs);
+      const elapsed = Math.max(0, now - startTime);
+      const progress = Math.max(0, Math.min(1, elapsed / durationMs));
       // Cubic ease-out
       const eased = 1 - Math.pow(1 - progress, 3);
       setDisplay(startVal + (targetVal - startVal) * eased);
