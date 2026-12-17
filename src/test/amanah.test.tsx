@@ -292,4 +292,35 @@ describe('D3 Amanah Automated Quality, Security & Domain Suite', () => {
       expect(screen.getByText(/Agency & D3 Admin Sign In/i)).toBeInTheDocument();
     });
   });
+
+  it('10. Verifies SEO metadata, JSON-LD, PWA manifest/SW, robots.txt, sitemap.xml, and Vercel security headers', () => {
+    const root = process.cwd();
+    const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    expect(indexHtml).toContain('property="og:title"');
+    expect(indexHtml).toContain('name="twitter:card"');
+    expect(indexHtml).toContain('application/ld+json');
+    expect(indexHtml).toContain('SoftwareApplication');
+    expect(indexHtml).toContain('site.webmanifest');
+    expect(indexHtml).toContain('/d3-logo.png');
+
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'public/site.webmanifest'), 'utf8'));
+    expect(manifest.short_name).toBe('D3 Amanah');
+    expect(manifest.display).toBe('standalone');
+
+    const sw = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
+    expect(sw).toContain('caches.open');
+
+    const robots = fs.readFileSync(path.join(root, 'public/robots.txt'), 'utf8');
+    expect(robots).toContain('Sitemap:');
+
+    const sitemap = fs.readFileSync(path.join(root, 'public/sitemap.xml'), 'utf8');
+    expect(sitemap).toContain('<urlset');
+
+    const vercelConfig = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
+    const headerKeys = vercelConfig.headers[0].headers.map((h: { key: string }) => h.key);
+    expect(headerKeys).toContain('Content-Security-Policy');
+    expect(headerKeys).toContain('Strict-Transport-Security');
+    expect(headerKeys).toContain('X-Frame-Options');
+    expect(headerKeys).toContain('X-Content-Type-Options');
+  });
 });
