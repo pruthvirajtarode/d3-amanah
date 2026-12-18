@@ -36,16 +36,27 @@ import {
 } from 'recharts';
 import { AdminLayout } from '../components/Layout';
 import { AnimatedCounter } from '../components/AnimatedCounter';
+import {
+  SuperAdminMarketIntelligence,
+  SuperAdminRoadmapBoard,
+} from '../components/SuperAdminIntelligence';
 import { useAmanah } from '../context/AmanahContext';
 import {
   SAAS_FEATURE_CATALOG,
+  TIER_ANNUAL_QUOTA,
   TIER_FEATURE_PRESETS,
   TIER_PRICING_SGD,
+  TIER_SETUP_FEE_SGD,
   formatCurrency,
 } from '../lib/domainEngine';
 import type { Currency, PlanTier, Tenant } from '../types/amanah';
 
-type SuperTab = 'saas_dashboard' | 'sub_accounts' | 'saas_configurator';
+type SuperTab =
+  | 'saas_dashboard'
+  | 'sub_accounts'
+  | 'saas_configurator'
+  | 'market_intelligence'
+  | 'd3_roadmap';
 
 const PLAN_COLORS: Record<PlanTier, string> = {
   Starter: '#2563EB',
@@ -66,6 +77,8 @@ export const SuperAdminPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [tab, setTab] = useState<SuperTab>('saas_dashboard');
+  const [billingCycle, setBillingCycle] = useState<'annual' | 'monthly'>('annual');
+  const [modalBillingCycle, setModalBillingCycle] = useState<'annual' | 'monthly'>('annual');
   const [searchQuery, setSearchQuery] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [editingTenant, setEditingTenant] = useState<Tenant | null>(null);
@@ -245,17 +258,19 @@ export const SuperAdminPage: React.FC = () => {
       <div className="space-y-6 fade-up">
         {/* Top GHL-Style Agency View Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap sm:flex-nowrap p-1 bg-white rounded-2xl border border-[#E2E8F0] shadow-card max-w-full">
+          <div className="inline-flex flex-wrap p-1 bg-white rounded-2xl border border-[#E2E8F0] shadow-card max-w-full gap-0.5">
             {[
-              { id: 'saas_dashboard', label: '1. Agency SaaS Breakdown', short: '1. SaaS View' },
-              { id: 'sub_accounts', label: '2. Sub-Accounts & Toggles', short: '2. Sub-Accounts' },
-              { id: 'saas_configurator', label: '3. SaaS Tier Configurator', short: '3. SaaS Tiers' },
+              { id: 'saas_dashboard', label: '1. Agency SaaS Breakdown', short: '1. SaaS' },
+              { id: 'sub_accounts', label: '2. Sub-Accounts & Toggles', short: '2. Tenants' },
+              { id: 'saas_configurator', label: '3. Pricing Matrix (V2)', short: '3. Pricing' },
+              { id: 'market_intelligence', label: '4. Market Intelligence', short: '4. Intel' },
+              { id: 'd3_roadmap', label: '5. D3 Roadmap', short: '5. Roadmap' },
             ].map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id as SuperTab)}
-                className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
+                className={`px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
                   tab === item.id
                     ? 'bg-[#0D113E] text-white shadow-xs'
                     : 'text-slate-600 hover:bg-[#F4F6FB]'
@@ -795,17 +810,44 @@ export const SuperAdminPage: React.FC = () => {
         )}
 
         {/* ================================================================ */}
-        {/* TAB 3: SAAS TIER CONFIGURATOR (DESIGNED TO DRIVE TIER 2 GROWTH)  */}
+        {/* TAB 3: SAAS TIER CONFIGURATOR (V2 MATRIX + ANNUAL DEFAULT)       */}
         {/* ================================================================ */}
         {tab === 'saas_configurator' && (
           <div className="space-y-5">
-            <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
-              <h2 className="font-heading font-bold text-base text-[#0D113E]">
-                D3 Amanah SaaS Mode Tier Blueprint (Optimized for Tier 2 Conversion)
-              </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Pre-configure all features once. When onboarding a new mosque or Islamic agency, select their tier and toggle any add-on modules ON or OFF instantly.
-              </p>
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="font-heading font-bold text-base text-[#0D113E]">
+                  B2B SaaS Pricing & Feature Matrix (V2 - Hybrid Annual Season Pass)
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Annual billing waives one-time setup fees and includes annual pooled WhatsApp utility quotas.
+                </p>
+              </div>
+              {/* Billing Toggle (Default: Annual) */}
+              <div className="inline-flex p-1 bg-[#F4F6FB] rounded-xl border border-[#E2E8F0]">
+                <button
+                  type="button"
+                  onClick={() => setBillingCycle('monthly')}
+                  className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
+                    billingCycle === 'monthly'
+                      ? 'bg-[#0D113E] text-white shadow-xs'
+                      : 'text-slate-600'
+                  }`}
+                >
+                  Monthly Billing
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBillingCycle('annual')}
+                  className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
+                    billingCycle === 'annual'
+                      ? 'bg-[#0D113E] text-[#F5C518] shadow-xs'
+                      : 'text-slate-600'
+                  }`}
+                >
+                  Annual Billing (Setup Fee Waived)
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -813,32 +855,33 @@ export const SuperAdminPage: React.FC = () => {
                 [
                   {
                     tier: 'Starter' as PlanTier,
-                    tagline: 'For small suraus & annual single-country drives',
-                    limit: 'Up to 250 shares / year',
+                    tagline: 'Everything a small agency needs to ditch spreadsheets',
                     highlight: false,
                   },
                   {
                     tier: 'Growth' as PlanTier,
                     tagline: 'Complete Qurban & Aqiqah automation for SG/MY agencies',
-                    limit: 'Up to 1,500 shares / year',
                     highlight: true,
                   },
                   {
                     tier: 'Enterprise' as PlanTier,
                     tagline: 'High-volume charities & custom website integrations',
-                    limit: 'Unlimited shares + Custom Domain',
                     highlight: false,
                   },
                 ]
               ).map((plan) => {
                 const preset = TIER_FEATURE_PRESETS[plan.tier];
+                const quota = TIER_ANNUAL_QUOTA[plan.tier];
+                const monthly = TIER_PRICING_SGD[plan.tier];
+                const annualTotal = monthly * 12;
+                const setupFee = TIER_SETUP_FEE_SGD[plan.tier];
                 const tenantCount = state.tenants.filter((t) => t.plan_tier === plan.tier).length;
                 return (
                   <div
                     key={plan.tier}
                     className={`rounded-2xl p-6 flex flex-col justify-between transition-all ${
                       plan.highlight
-                        ? 'bg-[#0D113E] text-white shadow-2xl ring-2 ring-[#F5C518] scale-[1.01]'
+                        ? 'bg-[#0D113E] text-white shadow-2xl ring-2 ring-[#F5C518]'
                         : 'bg-white border border-[#E2E8F0] text-[#0D113E] shadow-card'
                     }`}
                   >
@@ -858,27 +901,58 @@ export const SuperAdminPage: React.FC = () => {
                       <p className={`text-xs mb-4 ${plan.highlight ? 'text-white/75' : 'text-slate-500'}`}>
                         {plan.tagline}
                       </p>
-                      <div className="flex items-baseline gap-1 mb-1">
-                        <span className="font-heading font-extrabold text-3xl">
-                          S${TIER_PRICING_SGD[plan.tier]}
-                        </span>
+
+                      <div className="flex items-baseline gap-1">
+                        <span className="font-heading font-extrabold text-3xl">S${monthly}</span>
                         <span className={`text-xs ${plan.highlight ? 'text-white/60' : 'text-slate-400'}`}>
-                          / month
+                          / mo
                         </span>
                       </div>
+
+                      {/* Billing Cycle Pricing & Setup Fee Line */}
+                      <div className="mt-1.5 mb-4 space-y-1">
+                        {billingCycle === 'annual' ? (
+                          <>
+                            <div className={`text-xs font-semibold ${plan.highlight ? 'text-white/80' : 'text-slate-600'}`}>
+                              Billed annually: S${annualTotal.toLocaleString()}/yr
+                            </div>
+                            <div className="text-xs font-bold text-emerald-500">
+                              Setup Fee:{' '}
+                              {plan.tier === 'Enterprise' ? (
+                                <span>50% Founding Cohort Waiver</span>
+                              ) : (
+                                <>
+                                  <span className="line-through opacity-60 mr-1.5">S${setupFee.toLocaleString()}</span>
+                                  <span>S$0 (Waived on Annual)</span>
+                                </>
+                              )}
+                            </div>
+                          </>
+                        ) : (
+                          <div className={`text-xs font-bold ${plan.highlight ? 'text-[#F5C518]' : 'text-amber-700'}`}>
+                            + S${setupFee.toLocaleString()}
+                            {plan.tier === 'Enterprise' ? '+' : ''} one-time setup fee
+                          </div>
+                        )}
+                      </div>
+
                       <div
-                        className={`text-xs font-semibold mb-5 pb-4 border-b ${
+                        className={`text-xs font-semibold mb-4 pb-3 border-b space-y-1 ${
                           plan.highlight
                             ? 'text-[#F5C518] border-white/15'
                             : 'text-[#2563EB] border-[#E2E8F0]'
                         }`}
                       >
-                        {plan.limit}
+                        <div>{quota.shareCapLabel} ({quota.overageLabel})</div>
+                        <div className={`text-[11px] font-medium ${plan.highlight ? 'text-white/75' : 'text-slate-500'}`}>
+                          WhatsApp Pool: {quota.whatsappPoolLabel}
+                        </div>
                       </div>
 
                       <div className="space-y-2.5">
                         {SAAS_FEATURE_CATALOG.map((feat) => {
                           const included = preset[feat.key];
+                          const note = feat.tierNote?.[plan.tier];
                           return (
                             <div
                               key={feat.key}
@@ -901,7 +975,14 @@ export const SuperAdminPage: React.FC = () => {
                               ) : (
                                 <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-50" />
                               )}
-                              <span className="font-medium">{feat.label}</span>
+                              <div>
+                                <div className="font-medium">{feat.label}</div>
+                                {included && note && (
+                                  <div className={`text-[10px] ${plan.highlight ? 'text-white/65' : 'text-slate-500'}`}>
+                                    {note}
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           );
                         })}
@@ -912,6 +993,7 @@ export const SuperAdminPage: React.FC = () => {
                       type="button"
                       onClick={() => {
                         setForm((prev) => ({ ...prev, plan_tier: plan.tier }));
+                        setModalBillingCycle(billingCycle);
                         setEditingTenant(null);
                         setShowCreate(true);
                       }}
@@ -929,6 +1011,18 @@ export const SuperAdminPage: React.FC = () => {
             </div>
           </div>
         )}
+
+        {/* ================================================================ */}
+        {/* TAB 4: MARKET INTELLIGENCE (SUPER ADMIN ONLY)                    */}
+        {/* ================================================================ */}
+        {tab === 'market_intelligence' && (
+          <SuperAdminMarketIntelligence tenants={state.tenants} programmes={state.programmes} />
+        )}
+
+        {/* ================================================================ */}
+        {/* TAB 5: D3 PRODUCT ROADMAP (TENANT VS D3 SUPER ADMIN)             */}
+        {/* ================================================================ */}
+        {tab === 'd3_roadmap' && <SuperAdminRoadmapBoard />}
       </div>
 
       {/* ================================================================== */}
@@ -1080,7 +1174,7 @@ export const SuperAdminPage: React.FC = () => {
             <form onSubmit={handleSave} className="space-y-4">
               <div className="grid sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Brand Name</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Business Name</label>
                   <input
                     type="text"
                     required
@@ -1140,6 +1234,50 @@ export const SuperAdminPage: React.FC = () => {
                     <option value="Enterprise">Enterprise (S$699/mo)</option>
                   </select>
                 </div>
+              </div>
+
+              {/* Billing Cycle Option: Monthly pops up one-time setup fee; Annual waives it */}
+              <div className="p-3.5 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#0D113E]">Billing Cycle</span>
+                  <div className="inline-flex p-0.5 bg-white rounded-lg border border-[#E2E8F0]">
+                    <button
+                      type="button"
+                      onClick={() => setModalBillingCycle('annual')}
+                      className={`px-3 py-1 rounded-md text-[11px] font-bold ${
+                        modalBillingCycle === 'annual'
+                          ? 'bg-[#0D113E] text-[#F5C518]'
+                          : 'text-slate-600'
+                      }`}
+                    >
+                      Annual (Waives Setup)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModalBillingCycle('monthly')}
+                      className={`px-3 py-1 rounded-md text-[11px] font-bold ${
+                        modalBillingCycle === 'monthly'
+                          ? 'bg-[#0D113E] text-white'
+                          : 'text-slate-600'
+                      }`}
+                    >
+                      Monthly
+                    </button>
+                  </div>
+                </div>
+                {modalBillingCycle === 'monthly' ? (
+                  <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold flex items-center justify-between">
+                    <span>One-Time Setup Fee Applies ({form.plan_tier}):</span>
+                    <span className="font-mono-code font-extrabold">
+                      + S${TIER_SETUP_FEE_SGD[form.plan_tier].toLocaleString()}
+                      {form.plan_tier === 'Enterprise' ? '+' : ''}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="text-xs text-emerald-700 font-semibold">
+                    Annual Upfront: S${(TIER_PRICING_SGD[form.plan_tier] * 12).toLocaleString()}/yr (One-time setup fee waived)
+                  </div>
+                )}
               </div>
 
               <div className="grid sm:grid-cols-2 gap-3">

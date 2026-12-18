@@ -1,19 +1,28 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Plus, Search } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Download,
+  Plus,
+  Search,
+  ShoppingBag,
+  Users,
+  Wallet,
+} from 'lucide-react';
 import { AdminLayout } from '../components/Layout';
+import { AnimatedCounter } from '../components/AnimatedCounter';
 import { useAmanah } from '../context/AmanahContext';
-import { formatCurrency, needsSingaporeAddress } from '../lib/domainEngine';
+import { exportToCsv, formatCurrency, needsSingaporeAddress } from '../lib/domainEngine';
 import type {
   DeliveryPortion,
   DeliveryZone,
-  InstallmentPlan,
   OrderStatus,
   PaymentMethod,
 } from '../types/amanah';
 
 const ALL_STATUSES: OrderStatus[] = [
   'pending_payment',
-  'installment_active',
   'verified',
   'allocated',
   'slaughtered',
@@ -28,6 +37,7 @@ export const OrdersPage: React.FC = () => {
   const tenantId = activeTenant?.id || 'tenant-sg-001';
   const currency = activeTenant?.currency || 'SGD';
 
+  const [view, setView] = useState<'orders' | 'participants'>('orders');
   const [query, setQuery] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -46,25 +56,82 @@ export const OrdersPage: React.FC = () => {
     phone: '',
     quantity: 1,
     paymentMethod: 'paynow' as PaymentMethod,
-    installmentPlan: 'full' as InstallmentPlan,
     deliveryPortion: 'overseas_100' as DeliveryPortion,
     deliveryAddress: '',
     deliveryZone: 'East' as DeliveryZone,
     paynowRef: '',
   });
 
+  const allTenantOrders = useMemo(
+    () => state.orders.filter((o) => o.tenant_id === tenantId),
+    [state.orders, tenantId]
+  );
+
   const tenantOrders = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return state.orders
-      .filter((o) => o.tenant_id === tenantId)
-      .filter(
-        (o) =>
-          !q ||
-          o.order_ref.toLowerCase().includes(q) ||
-          o.participant_name.toLowerCase().includes(q) ||
-          o.email.toLowerCase().includes(q)
-      );
-  }, [state.orders, tenantId, query]);
+    return allTenantOrders.filter(
+      (o) =>
+        !q ||
+        o.order_ref.toLowerCase().includes(q) ||
+        o.participant_name.toLowerCase().includes(q) ||
+        o.email.toLowerCase().includes(q) ||
+        o.phone.toLowerCase().includes(q)
+    );
+  }, [allTenantOrders, query]);
+
+  const participantsList = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        name: string;
+        email: string;
+        phone: string;
+        orderCount: number;
+        totalShares: number;
+        totalSpent: number;
+        orderRefs: string[];
+      }
+    >();
+    allTenantOrders.forEach((o) => {
+      const key = `${o.participant_name.toLowerCase()}|${o.email.toLowerCase()}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.orderCount += 1;
+        existing.totalShares += o.quantity;
+        existing.totalSpent += o.total_amount;
+        existing.orderRefs.push(o.order_ref);
+      } else {
+        map.set(key, {
+          name: o.participant_name,
+          email: o.email,
+          phone: o.phone,
+          orderCount: 1,
+          totalShares: o.quantity,
+          totalSpent: o.total_amount,
+          orderRefs: [o.order_ref],
+        });
+      }
+    });
+    const q = query.trim().toLowerCase();
+    return Array.from(map.values()).filter(
+      (p) =>
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        p.email.toLowerCase().includes(q) ||
+        p.phone.toLowerCase().includes(q)
+    );
+  }, [allTenantOrders, query]);
+
+  const kpis = useMemo(() => {
+    const totalOrders = allTenantOrders.length;
+    const completedOrders = allTenantOrders.filter((o) => o.status === 'completed').length;
+    const verifiedActive = allTenantOrders.filter((o) =>
+      ['verified', 'allocated', 'slaughtered', 'dispatched'].includes(o.status)
+    ).length;
+    const pendingOrders = allTenantOrders.filter((o) => o.status === 'pending_payment').length;
+    const totalValue = allTenantOrders.reduce((s, o) => s + o.total_amount, 0);
+    return { totalOrders, completedOrders, verifiedActive, pendingOrders, totalValue };
+  }, [allTenantOrders]);
 
   const openExceptions = useMemo(
     () => state.exceptions.filter((e) => e.tenant_id === tenantId && e.status === 'open'),
@@ -72,6 +139,63 @@ export const OrdersPage: React.FC = () => {
   );
 
   const showSgAddress = needsSingaporeAddress(form.deliveryPortion);
+
+  const handleExportOrdersCsv = () => {
+    exportToCsv(
+      `${activeTenant?.slug || 'd3-amanah'}-orders-list.csv`,
+      [
+        'Order Ref',
+        'Source',
+        'Participant Name',
+        'Beneficiaries',
+        'Email',
+        'Phone',
+        'Programme',
+        'Shares',
+        'Delivery Portion',
+        'Zone',
+        'Payment Method',
+        'Amount Paid',
+        'Total Amount',
+        'Status',
+      ],
+      tenantOrders.map((o) => {
+        const prog = state.programmes.find((p) => p.id === o.programme_id);
+        return [
+          o.order_ref,
+          o.source,
+          o.participant_name,
+          o.beneficiary_names.join(' / '),
+          o.email,
+          o.phone,
+          prog?.name || o.programme_id,
+          o.quantity,
+          o.delivery_portion,
+          o.delivery_zone,
+          o.payment_method,
+          o.amount_paid,
+          o.total_amount,
+          o.status,
+        ];
+      })
+    );
+  };
+
+  const handleExportParticipantsCsv = () => {
+    exportToCsv(
+      `${activeTenant?.slug || 'd3-amanah'}-participants-directory.csv`,
+      ['Participant Name', 'Email', 'Phone', 'Total Orders', 'Total Shares', 'Total Value', 'Order Refs'],
+      participantsList.map((p) => [
+        p.name,
+        p.email,
+        p.phone,
+        p.orderCount,
+        p.totalShares,
+        p.totalSpent,
+        p.orderRefs.join(' | '),
+      ])
+    );
+  };
 
   const handleSubmitOrder = (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,7 +216,7 @@ export const OrdersPage: React.FC = () => {
       phone: form.phone,
       quantity: form.quantity,
       paymentMethod: form.paymentMethod,
-      installmentPlan: form.installmentPlan,
+      installmentPlan: 'full',
       deliveryPortion: form.deliveryPortion,
       deliveryAddress: showSgAddress ? form.deliveryAddress : undefined,
       deliveryZone: showSgAddress ? form.deliveryZone : 'Overseas',
@@ -125,9 +249,80 @@ export const OrdersPage: React.FC = () => {
 
   return (
     <AdminLayout
-      title="Orders Ledger"
-      subtitle="Direct lifecycle status control, conditional SG address capture, and participant exception handling"
+      title="Orders & Participants Ledger"
+      subtitle="Live order overview, participant directory, direct status control, and 1-click CSV export"
     >
+      {/* Visual Executive KPI Header Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5 mb-6 fade-up">
+        <div
+          className="rounded-2xl text-white p-4 shadow-elevated card-interactive"
+          style={{ background: 'linear-gradient(135deg, #0D113E 0%, #171E62 100%)' }}
+        >
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-white/75">
+              Total Orders
+            </span>
+            <ShoppingBag className="w-4 h-4 text-[#F5C518]" />
+          </div>
+          <div className="font-heading font-extrabold text-2xl">
+            <AnimatedCounter value={kpis.totalOrders} />
+          </div>
+          <div className="text-[11px] text-[#F5C518] mt-0.5">All Channels</div>
+        </div>
+
+        <div className="rounded-2xl bg-white border border-[#E2E8F0] p-4 shadow-card card-interactive">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              Completed Orders
+            </span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          </div>
+          <div className="font-heading font-extrabold text-2xl text-emerald-600">
+            <AnimatedCounter value={kpis.completedOrders} />
+          </div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Certs & Fulfilled</div>
+        </div>
+
+        <div className="rounded-2xl bg-white border border-[#E2E8F0] p-4 shadow-card card-interactive">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              In Fulfilment
+            </span>
+            <Users className="w-4 h-4 text-[#2563EB]" />
+          </div>
+          <div className="font-heading font-extrabold text-2xl text-[#0D113E]">
+            <AnimatedCounter value={kpis.verifiedActive} />
+          </div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Verified / Dispatched</div>
+        </div>
+
+        <div className="rounded-2xl bg-white border border-[#E2E8F0] p-4 shadow-card card-interactive">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              Pending Payment
+            </span>
+            <Clock className="w-4 h-4 text-amber-500" />
+          </div>
+          <div className="font-heading font-extrabold text-2xl text-amber-600">
+            <AnimatedCounter value={kpis.pendingOrders} />
+          </div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Awaiting Verify</div>
+        </div>
+
+        <div className="col-span-2 lg:col-span-1 rounded-2xl bg-white border border-[#E2E8F0] p-4 shadow-card card-interactive">
+          <div className="flex items-center justify-between mb-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              Order Value
+            </span>
+            <Wallet className="w-4 h-4 text-[#E93A7D]" />
+          </div>
+          <div className="font-heading font-extrabold text-xl text-[#0D113E] truncate">
+            {formatCurrency(kpis.totalValue, currency)}
+          </div>
+          <div className="text-[11px] text-slate-500 mt-0.5">{participantsList.length} Participants</div>
+        </div>
+      </div>
+
       {toast && (
         <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -175,111 +370,186 @@ export const OrdersPage: React.FC = () => {
         </div>
       )}
 
+      {/* Orders List vs Participants Directory */}
       <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div className="relative flex-1 min-w-[220px] max-w-sm">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search order ref, name, email..."
-              className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#E2E8F0] text-xs"
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex p-1 bg-[#F4F6FB] rounded-xl border border-[#E2E8F0]">
+              <button
+                type="button"
+                onClick={() => setView('orders')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  view === 'orders' ? 'bg-[#0D113E] text-white shadow-xs' : 'text-slate-600'
+                }`}
+              >
+                Orders List ({tenantOrders.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setView('participants')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  view === 'participants' ? 'bg-[#0D113E] text-white shadow-xs' : 'text-slate-600'
+                }`}
+              >
+                Participants ({participantsList.length})
+              </button>
+            </div>
+
+            <div className="relative min-w-[200px]">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search order ref, name, email..."
+                className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#E2E8F0] text-xs"
+              />
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setForm((prev) => ({
-                ...prev,
-                programmeId: prev.programmeId || tenantProgrammes[0]?.id || '',
-              }));
-              setFormError(null);
-              setShowCreate(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold"
-          >
-            <Plus className="w-4 h-4" />
-            <span>New Manual Order</span>
-          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={view === 'orders' ? handleExportOrdersCsv : handleExportParticipantsCsv}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0D113E] hover:bg-[#151B54] text-white text-xs font-semibold"
+            >
+              <Download className="w-3.5 h-3.5 text-[#F5C518]" />
+              <span>{view === 'orders' ? 'Export Orders CSV' : 'Export Participants CSV'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setForm((prev) => ({
+                  ...prev,
+                  programmeId: prev.programmeId || tenantProgrammes[0]?.id || '',
+                }));
+                setFormError(null);
+                setShowCreate(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold"
+            >
+              <Plus className="w-4 h-4" />
+              <span>New Manual Order</span>
+            </button>
+          </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-[#E2E8F0] text-slate-500">
-                <th className="pb-2.5 font-semibold">Order Ref</th>
-                <th className="pb-2.5 font-semibold">Participant & Contact</th>
-                <th className="pb-2.5 font-semibold">Programme / Qty</th>
-                <th className="pb-2.5 font-semibold">Delivery Portion</th>
-                <th className="pb-2.5 font-semibold">Payment</th>
-                <th className="pb-2.5 font-semibold">Direct Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E2E8F0]">
-              {tenantOrders.map((ord) => {
-                const prog = state.programmes.find((p) => p.id === ord.programme_id);
-                return (
-                  <tr key={ord.id}>
-                    <td className="py-3.5 pr-3">
-                      <div className="font-mono-code font-bold text-[#0D113E]">{ord.order_ref}</div>
-                      <span className="text-[10px] uppercase font-semibold text-slate-400">
-                        {ord.source}
-                      </span>
-                    </td>
-                    <td className="py-3.5 pr-3">
-                      <div className="font-semibold text-[#0D113E]">{ord.participant_name}</div>
-                      <div className="text-[11px] text-slate-500">
-                        {ord.email} | {ord.phone}
-                      </div>
-                    </td>
-                    <td className="py-3.5 pr-3">
-                      <div className="font-medium text-slate-700">{prog?.name || ord.programme_id}</div>
-                      <div className="text-[11px] text-slate-500">
-                        {ord.quantity} share(s) | {ord.service_type.toUpperCase()}
-                      </div>
-                    </td>
-                    <td className="py-3.5 pr-3">
-                      <div className="font-medium text-slate-700">
-                        {ord.delivery_portion === 'overseas_100'
-                          ? '100% Overseas Charity'
-                          : `${ord.delivery_portion.replace(/_/g, ' ').toUpperCase()} (${ord.delivery_zone})`}
-                      </div>
-                      {ord.delivery_address && (
-                        <div className="text-[11px] text-slate-500 max-w-[200px] truncate">
-                          {ord.delivery_address}
+        {view === 'orders' ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#E2E8F0] text-slate-500">
+                  <th className="pb-2.5 font-semibold">Order Ref</th>
+                  <th className="pb-2.5 font-semibold">Participant & Contact</th>
+                  <th className="pb-2.5 font-semibold">Programme / Qty</th>
+                  <th className="pb-2.5 font-semibold">Delivery Portion</th>
+                  <th className="pb-2.5 font-semibold">Payment</th>
+                  <th className="pb-2.5 font-semibold">Direct Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {tenantOrders.map((ord) => {
+                  const prog = state.programmes.find((p) => p.id === ord.programme_id);
+                  return (
+                    <tr key={ord.id} className="hover:bg-[#F8FAFC]">
+                      <td className="py-3.5 pr-3">
+                        <div className="font-mono-code font-bold text-[#0D113E]">{ord.order_ref}</div>
+                        <span className="text-[10px] uppercase font-semibold text-slate-400">
+                          {ord.source}
+                        </span>
+                      </td>
+                      <td className="py-3.5 pr-3">
+                        <div className="font-semibold text-[#0D113E]">{ord.participant_name}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {ord.email} | {ord.phone}
                         </div>
-                      )}
+                      </td>
+                      <td className="py-3.5 pr-3">
+                        <div className="font-medium text-slate-700">{prog?.name || ord.programme_id}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {ord.quantity} share(s) | {ord.service_type.toUpperCase()}
+                        </div>
+                      </td>
+                      <td className="py-3.5 pr-3">
+                        <div className="font-medium text-slate-700">
+                          {ord.delivery_portion === 'overseas_100'
+                            ? '100% Overseas Charity'
+                            : `${ord.delivery_portion.replace(/_/g, ' ').toUpperCase()} (${ord.delivery_zone})`}
+                        </div>
+                        {ord.delivery_address && (
+                          <div className="text-[11px] text-slate-500 max-w-[200px] truncate">
+                            {ord.delivery_address}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3.5 pr-3">
+                        <div className="font-bold text-[#0D113E]">
+                          {formatCurrency(ord.amount_paid, currency)} /{' '}
+                          {formatCurrency(ord.total_amount, currency)}
+                        </div>
+                        <div className="text-[11px] text-slate-500 uppercase">
+                          {ord.payment_method}
+                        </div>
+                      </td>
+                      <td className="py-3.5">
+                        <select
+                          aria-label={`Status for ${ord.order_ref}`}
+                          value={ord.status}
+                          onChange={(e) => updateOrderStatus(ord.id, e.target.value as OrderStatus)}
+                          className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F4F6FB] text-[#0D113E] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0D113E]"
+                        >
+                          {ALL_STATUSES.map((st) => (
+                            <option key={st} value={st}>
+                              {st.replace(/_/g, ' ')}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#E2E8F0] text-slate-500">
+                  <th className="pb-2.5 font-semibold">Participant Name</th>
+                  <th className="pb-2.5 font-semibold">Email & Mobile</th>
+                  <th className="pb-2.5 font-semibold">Orders</th>
+                  <th className="pb-2.5 font-semibold">Total Shares</th>
+                  <th className="pb-2.5 font-semibold">Total Value</th>
+                  <th className="pb-2.5 font-semibold">Order References</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {participantsList.map((p) => (
+                  <tr key={`${p.name}-${p.email}`} className="hover:bg-[#F8FAFC]">
+                    <td className="py-3 pr-3 font-bold text-[#0D113E]">{p.name}</td>
+                    <td className="py-3 pr-3 text-slate-600">
+                      <div>{p.email}</div>
+                      <div className="text-[11px] text-slate-400">{p.phone}</div>
                     </td>
-                    <td className="py-3.5 pr-3">
-                      <div className="font-bold text-[#0D113E]">
-                        {formatCurrency(ord.amount_paid, currency)} /{' '}
-                        {formatCurrency(ord.total_amount, currency)}
-                      </div>
-                      <div className="text-[11px] text-slate-500 uppercase">
-                        {ord.payment_method} | {ord.installment_plan.replace('_', '-')}
-                      </div>
+                    <td className="py-3 pr-3 font-mono-code font-bold text-[#0D113E]">
+                      {p.orderCount}
                     </td>
-                    <td className="py-3.5">
-                      <select
-                        aria-label={`Status for ${ord.order_ref}`}
-                        value={ord.status}
-                        onChange={(e) => updateOrderStatus(ord.id, e.target.value as OrderStatus)}
-                        className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F4F6FB] text-[#0D113E] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0D113E]"
-                      >
-                        {ALL_STATUSES.map((st) => (
-                          <option key={st} value={st}>
-                            {st.replace(/_/g, ' ')}
-                          </option>
-                        ))}
-                      </select>
+                    <td className="py-3 pr-3 font-mono-code font-bold text-[#2563EB]">
+                      {p.totalShares}
+                    </td>
+                    <td className="py-3 pr-3 font-bold text-[#0D113E]">
+                      {formatCurrency(p.totalSpent, currency)}
+                    </td>
+                    <td className="py-3 font-mono-code text-[11px] text-slate-500">
+                      {p.orderRefs.join(', ')}
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Create Order Modal */}
@@ -338,7 +608,7 @@ export const OrdersPage: React.FC = () => {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Beneficiary Names (comma-separated for multiple shares)
+                  Beneficiary Niyah Names (comma-separated for multiple shares)
                 </label>
                 <input
                   type="text"
@@ -370,9 +640,9 @@ export const OrdersPage: React.FC = () => {
                   />
                 </div>
               </div>
-              <div className="grid sm:grid-cols-3 gap-3">
+              <div className="grid sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Method</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Payment Method</label>
                   <select
                     value={form.paymentMethod}
                     onChange={(e) =>
@@ -387,21 +657,7 @@ export const OrdersPage: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Plan</label>
-                  <select
-                    value={form.installmentPlan}
-                    onChange={(e) =>
-                      setForm({ ...form, installmentPlan: e.target.value as InstallmentPlan })
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm bg-white"
-                  >
-                    <option value="full">Full (Upfront Discount)</option>
-                    <option value="2_part">2-Part Instalment</option>
-                    <option value="3_part">3-Part Instalment</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Portion</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Delivery Portion</label>
                   <select
                     value={form.deliveryPortion}
                     onChange={(e) =>
@@ -417,7 +673,6 @@ export const OrdersPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Conditional SG Delivery Address */}
               {showSgAddress && (
                 <div className="p-3.5 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] space-y-3">
                   <div className="text-xs font-bold text-[#0D113E]">

@@ -18,6 +18,33 @@ export const TIER_PRICING_SGD: Record<PlanTier, number> = {
   Enterprise: 699,
 };
 
+export const TIER_SETUP_FEE_SGD: Record<PlanTier, number> = {
+  Starter: 800,
+  Growth: 1500,
+  Enterprise: 2500,
+};
+
+export const TIER_ANNUAL_QUOTA: Record<
+  PlanTier,
+  { shareCapLabel: string; overageLabel: string; whatsappPoolLabel: string }
+> = {
+  Starter: {
+    shareCapLabel: 'Up to 250 shares / yr',
+    overageLabel: 'S$2.00 / extra order',
+    whatsappPoolLabel: '1,250 utility alerts / yr (then S$0.04/msg)',
+  },
+  Growth: {
+    shareCapLabel: 'Up to 1,500 shares / yr',
+    overageLabel: 'S$1.50 / extra order',
+    whatsappPoolLabel: '7,500 utility alerts / yr (then S$0.035/msg)',
+  },
+  Enterprise: {
+    shareCapLabel: 'Unlimited shares (6,000+)',
+    overageLabel: 'S$1.00 / extra order',
+    whatsappPoolLabel: 'Direct Meta Billing + S$0.01/msg fee',
+  },
+};
+
 export const TIER_FEATURE_PRESETS: Record<PlanTier, TenantFeatures> = {
   Starter: {
     public_storefront: true,
@@ -27,24 +54,24 @@ export const TIER_FEATURE_PRESETS: Record<PlanTier, TenantFeatures> = {
     farm_partner_pwa: false,
     qr_certificates: true,
     hmac_webhooks: false,
-    whatsapp_automation: false,
+    whatsapp_automation: true,
     custom_domain_whitelabel: false,
   },
   Growth: {
     public_storefront: true,
     share_pooling_1_7: true,
-    installment_plans: true,
+    installment_plans: false,
     sg_cold_chain: true,
     farm_partner_pwa: true,
     qr_certificates: true,
     hmac_webhooks: false,
     whatsapp_automation: true,
-    custom_domain_whitelabel: false,
+    custom_domain_whitelabel: true,
   },
   Enterprise: {
     public_storefront: true,
     share_pooling_1_7: true,
-    installment_plans: true,
+    installment_plans: false,
     sg_cold_chain: true,
     farm_partner_pwa: true,
     qr_certificates: true,
@@ -59,29 +86,45 @@ export const SAAS_FEATURE_CATALOG: {
   label: string;
   description: string;
   minTier: PlanTier;
+  tierNote?: Partial<Record<PlanTier, string>>;
 }[] = [
   {
     key: 'public_storefront',
     label: 'White-Label Booking Storefront',
-    description: 'Branded mobile booking link (/book/:slug) with live quotas & PayNow UEN',
+    description: 'Branded mobile booking website with live country quotas & PayNow UEN',
     minTier: 'Starter',
+    tierNote: {
+      Starter: 'Included (D3 subdomain)',
+      Growth: 'Included (Custom Domain)',
+      Enterprise: 'Included (Multi-brand)',
+    },
   },
   {
     key: 'qr_certificates',
-    label: 'Instant QR Digital Certificates',
-    description: 'Agency-branded PDF certificates with scannable /verify public authenticity page',
+    label: 'Slaughter Proof & QR Digital Certificates',
+    description: 'Personalized tamper-proof QR PDF certificates + /verify authenticity page',
     minTier: 'Starter',
+    tierNote: {
+      Starter: 'Admin Manual Upload -> Auto QR PDF',
+      Growth: 'Auto QR PDF (via Farm Partner PWA)',
+      Enterprise: 'Auto QR PDF (PWA + API)',
+    },
+  },
+  {
+    key: 'whatsapp_automation',
+    label: 'WhatsApp Milestone Automation',
+    description: 'Official WhatsApp Business API alerts with annual pooled utility quota',
+    minTier: 'Starter',
+    tierNote: {
+      Starter: 'Basic (Order & Cert alerts, 1,250/yr)',
+      Growth: 'Full (Slaughter & broadcasts, 7,500/yr)',
+      Enterprise: 'Full (BYO WABA / Direct Meta)',
+    },
   },
   {
     key: 'share_pooling_1_7',
     label: '1/7 Cattle Share Pooling Engine',
     description: 'Automatic 7-slot cow batching, zero overselling & printable 7-name slaughter sheets',
-    minTier: 'Growth',
-  },
-  {
-    key: 'installment_plans',
-    label: '2/3-Part Instalment Ledger',
-    description: 'Flexible monthly schedules, upfront discount pricing & overdue payment nudges',
     minTier: 'Growth',
   },
   {
@@ -93,25 +136,19 @@ export const SAAS_FEATURE_CATALOG: {
   {
     key: 'farm_partner_pwa',
     label: 'Installable Farm Partner PWA',
-    description: 'Mobile field app for overseas farms: weights, health, photos, RFID & batch slaughter',
+    description: 'Direct overseas field uploads: weights, health checks, photos, RFID & batch slaughter',
     minTier: 'Growth',
   },
   {
-    key: 'whatsapp_automation',
-    label: 'WhatsApp Milestone Automation',
-    description: 'Automated WhatsApp Business alerts for payment, slaughter & certificate delivery',
+    key: 'custom_domain_whitelabel',
+    label: 'Custom Domain & Full White-Label',
+    description: 'Run portal & storefront on client custom domain (e.g. qurban.agency.sg)',
     minTier: 'Growth',
   },
   {
     key: 'hmac_webhooks',
     label: 'HMAC-SHA256 Website Sync & API',
     description: 'Self-serve inbound webhook sync for WooCommerce, Shopify & custom websites',
-    minTier: 'Enterprise',
-  },
-  {
-    key: 'custom_domain_whitelabel',
-    label: 'Custom Domain & Full White-Label',
-    description: 'Run portal & storefront on client custom domain (e.g. qurban.agency.sg)',
     minTier: 'Enterprise',
   },
 ];

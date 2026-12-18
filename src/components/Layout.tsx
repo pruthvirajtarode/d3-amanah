@@ -100,8 +100,8 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
     ...(featureAllowed('share_pooling_1_7')
       ? [{ to: '/admin/quotas', label: 'Quotas & 1/7 Pooling', icon: Layers }]
       : []),
-    { to: '/admin/orders', label: 'Orders Ledger', icon: ShoppingBag },
-    { to: '/admin/payments', label: 'Payments & Instalments', icon: CreditCard },
+    { to: '/admin/orders', label: 'Orders & Participants', icon: ShoppingBag },
+    { to: '/admin/payments', label: 'Payments Ledger', icon: CreditCard },
     ...(featureAllowed('sg_cold_chain')
       ? [{ to: '/admin/deliveries', label: 'SG Cold-Chain Dispatch', icon: Truck }]
       : []),
