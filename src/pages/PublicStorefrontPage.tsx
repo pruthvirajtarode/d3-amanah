@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, ShieldCheck, Upload } from 'lucide-react';
 import { applyTenantTheme, useAmanah } from '../context/AmanahContext';
 import { calculateOrderTotal, formatCurrency, needsSingaporeAddress } from '../lib/domainEngine';
@@ -7,7 +7,14 @@ import type { DeliveryPortion, DeliveryZone, InstallmentPlan, Order } from '../t
 
 export const PublicStorefrontPage: React.FC = () => {
   const { tenantSlug } = useParams<{ tenantSlug: string }>();
+  const [searchParams] = useSearchParams();
   const { state, createOrder } = useAmanah();
+
+  const prefillName = searchParams.get('name') || '';
+  const prefillEmail = searchParams.get('email') || '';
+  const prefillPhone = searchParams.get('phone') || '';
+  const prefillNiyah = searchParams.get('niyah') || '';
+  const isReturningPrefill = Boolean(prefillName || prefillPhone);
 
   const tenant = useMemo(
     () => state.tenants.find((t) => t.slug === tenantSlug) || state.tenants[0],
@@ -25,10 +32,10 @@ export const PublicStorefrontPage: React.FC = () => {
 
   const [selectedProgId, setSelectedProgId] = useState(programmes[0]?.id || '');
   const [quantity, setQuantity] = useState(1);
-  const [participantName, setParticipantName] = useState('');
-  const [beneficiaries, setBeneficiaries] = useState<string[]>(['']);
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+  const [participantName, setParticipantName] = useState(prefillName);
+  const [beneficiaries, setBeneficiaries] = useState<string[]>([prefillNiyah || prefillName]);
+  const [email, setEmail] = useState(prefillEmail);
+  const [phone, setPhone] = useState(prefillPhone);
   const [installmentPlan, setInstallmentPlan] = useState<InstallmentPlan>('full');
   const [deliveryPortion, setDeliveryPortion] = useState<DeliveryPortion>('overseas_100');
   const [deliveryAddress, setDeliveryAddress] = useState('');
@@ -175,6 +182,14 @@ export const PublicStorefrontPage: React.FC = () => {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-5">
+            {isReturningPrefill && (
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>
+                  Welcome back, {prefillName || 'Donor'}! Your contact and Niyah details are pre-filled for 10-second checkout.
+                </span>
+              </div>
+            )}
             {error && (
               <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
                 {error}

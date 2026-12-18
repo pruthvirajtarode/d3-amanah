@@ -37,14 +37,17 @@ import type {
   HealthStatus,
   InstallmentPlan,
   Livestock,
+  MemberPassProfile,
   Order,
   OrderSource,
   OrderStatus,
+  PastDonorRecord,
   PaymentMethod,
   PaymentRecord,
   PlanTier,
   Profile,
   Programme,
+  RoadmapItem,
   Tenant,
   TenantFeatures,
   UserRole,
@@ -154,6 +157,13 @@ interface AmanahContextValue {
   // Certificates
   issueCertificateForOrder: (orderId: string) => CertificateRecord | null;
   markCertificateDispatched: (certId: string, channel: 'dispatched_whatsapp' | 'dispatched_email') => void;
+
+  // Roadmap, Past Donors & D3 Member Pass
+  addRoadmapItem: (input: Omit<RoadmapItem, 'id' | 'created_at'>) => void;
+  updateRoadmapStatus: (id: string, status: RoadmapItem['status']) => void;
+  deleteRoadmapItem: (id: string) => void;
+  importPastDonors: (tenantId: string, records: Omit<PastDonorRecord, 'id' | 'tenant_id' | 'created_at'>[]) => number;
+  optInMemberPass: (input: Omit<MemberPassProfile, 'id' | 'pdpa_opt_in_at'>) => MemberPassProfile;
 
   // Webhooks
   runWebhookTest: (params: {
@@ -1154,6 +1164,95 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }));
   };
 
+  const addRoadmapItem = (input: Omit<RoadmapItem, 'id' | 'created_at'>) => {
+    const item: RoadmapItem = {
+      ...input,
+      id: `rm-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      created_at: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      roadmapItems: [item, ...(prev.roadmapItems || [])],
+      auditLogs: appendAudit(
+        prev,
+        'ROADMAP_ITEM_ADDED',
+        'roadmap',
+        item.id,
+        `Added ${item.track} rollout item: ${item.title}`,
+        null
+      ),
+    }));
+  };
+
+  const updateRoadmapStatus = (id: string, status: RoadmapItem['status']) => {
+    setState((prev) => ({
+      ...prev,
+      roadmapItems: (prev.roadmapItems || []).map((r) => (r.id === id ? { ...r, status } : r)),
+    }));
+  };
+
+  const deleteRoadmapItem = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      roadmapItems: (prev.roadmapItems || []).filter((r) => r.id !== id),
+    }));
+  };
+
+  const importPastDonors = (
+    tenantId: string,
+    records: Omit<PastDonorRecord, 'id' | 'tenant_id' | 'created_at'>[]
+  ): number => {
+    const nowIso = new Date().toISOString();
+    const mapped: PastDonorRecord[] = records
+      .filter((r) => r.name.trim() && r.phone.trim())
+      .map((r, idx) => ({
+        ...r,
+        id: `pd-${Date.now()}-${idx}`,
+        tenant_id: tenantId,
+        created_at: nowIso,
+      }));
+    if (mapped.length === 0) return 0;
+    setState((prev) => ({
+      ...prev,
+      pastDonors: [...mapped, ...(prev.pastDonors || [])],
+      auditLogs: appendAudit(
+        prev,
+        'PAST_DONORS_IMPORTED',
+        'past_donors',
+        tenantId,
+        `Imported ${mapped.length} past donor record(s) for pre-filled magic booking links`,
+        tenantId
+      ),
+    }));
+    return mapped.length;
+  };
+
+  const optInMemberPass = (
+    input: Omit<MemberPassProfile, 'id' | 'pdpa_opt_in_at'>
+  ): MemberPassProfile => {
+    const pass: MemberPassProfile = {
+      ...input,
+      id: `d3mp-${Date.now()}`,
+      pdpa_opt_in_at: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      memberPasses: [
+        pass,
+        ...(prev.memberPasses || []).filter((m) => m.order_ref !== input.order_ref),
+      ],
+      auditLogs: appendAudit(
+        prev,
+        'D3_MEMBER_PASS_OPT_IN',
+        'member_pass',
+        pass.id,
+        `PDPA opt-in recorded for ${pass.order_ref} (${pass.age_band}, ${pass.life_stage}, ${pass.sector})`,
+        null
+      ),
+    }));
+    return pass;
+  };
+
   const runWebhookTest = async (params: {
     tenantId: string;
     rawBody: string;
@@ -1295,6 +1394,11 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         confirmPoolBatchSlaughter,
         issueCertificateForOrder,
         markCertificateDispatched,
+        addRoadmapItem,
+        updateRoadmapStatus,
+        deleteRoadmapItem,
+        importPastDonors,
+        optInMemberPass,
         runWebhookTest,
       }}
     >

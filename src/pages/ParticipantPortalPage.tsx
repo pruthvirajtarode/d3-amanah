@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Award,
@@ -7,10 +7,16 @@ import {
   HeartPulse,
   LogOut,
   Scale,
+  ShieldCheck,
   Truck,
 } from 'lucide-react';
 import { useAmanah } from '../context/AmanahContext';
 import { formatCurrency } from '../lib/domainEngine';
+import type { MemberPassProfile } from '../types/amanah';
+
+const AGE_BANDS: MemberPassProfile['age_band'][] = ['18-24', '25-34', '35-44', '45-54', '55+'];
+const LIFE_STAGES: MemberPassProfile['life_stage'][] = ['Single', 'Young Family', 'Parents', 'Retiree'];
+const SECTORS = ['Tech/IT', 'Healthcare', 'Education', 'Finance', 'Business Owner', 'Student', 'Public Sector'];
 
 const STEPS = [
   { key: 'verified', label: 'Payment Verified' },
@@ -21,8 +27,14 @@ const STEPS = [
 ];
 
 export const ParticipantPortalPage: React.FC = () => {
-  const { state, session, activeTenant, signOut } = useAmanah();
+  const { state, session, activeTenant, signOut, optInMemberPass } = useAmanah();
   const navigate = useNavigate();
+
+  const [ageBand, setAgeBand] = useState<MemberPassProfile['age_band']>('25-34');
+  const [lifeStage, setLifeStage] = useState<MemberPassProfile['life_stage']>('Young Family');
+  const [sector, setSector] = useState<string>('Tech/IT');
+  const [pdpaConsent, setPdpaConsent] = useState(false);
+  const [passSkipped, setPassSkipped] = useState(false);
 
   const order = useMemo(
     () => state.orders.find((o) => o.order_ref === session?.participantOrderRef),
@@ -37,6 +49,9 @@ export const ParticipantPortalPage: React.FC = () => {
     : null;
   const delivery = order ? state.deliveries.find((d) => d.order_ref === order.order_ref) : null;
   const cert = order ? state.certificates.find((c) => c.order_ref === order.order_ref) : null;
+  const existingPass = order
+    ? (state.memberPasses || []).find((m) => m.order_ref === order.order_ref)
+    : null;
 
   const currentStepIndex = useMemo(() => {
     if (!order) return 0;
@@ -275,6 +290,154 @@ export const ParticipantPortalPage: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {/* Phase 2: Optional 1-Tap D3 Member Pass Opt-In Card (Zero Dark Patterns) */}
+        {!passSkipped && (
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 sm:p-6">
+            {existingPass ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+                <div className="flex items-center gap-3">
+                  <ShieldCheck className="w-7 h-7 text-emerald-600 shrink-0" />
+                  <div>
+                    <div className="font-heading font-bold text-sm text-emerald-900">
+                      D3 Member Pass Unlocked
+                    </div>
+                    <div className="text-xs text-emerald-700">
+                      Profile saved ({existingPass.age_band} | {existingPass.life_stage} | {existingPass.sector}) with PDPA opt-in recorded.
+                    </div>
+                  </div>
+                </div>
+                <span className="font-mono-code text-[11px] font-bold text-emerald-800 bg-white px-3 py-1 rounded-full border border-emerald-200">
+                  app.d3amanah.sg
+                </span>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#2563EB] bg-[#2563EB]/10 px-2.5 py-0.5 rounded-full">
+                      Optional · Free Wallet
+                    </span>
+                    <h2 className="font-heading font-bold text-base text-[#0D113E] mt-1">
+                      Unlock Your Free D3 Member Pass
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Keep all your Qurban & Aqiqah QR certificates across Singapore agencies in one permanent wallet.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPassSkipped(true)}
+                    className="text-xs font-semibold text-slate-500 hover:text-[#0D113E]"
+                  >
+                    Skip to Certificate -&gt;
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                  <div>
+                    <div className="font-semibold text-slate-700 mb-1.5">Age Band</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {AGE_BANDS.map((ab) => (
+                        <button
+                          key={ab}
+                          type="button"
+                          onClick={() => setAgeBand(ab)}
+                          className={`px-2.5 py-1 rounded-lg font-bold border ${
+                            ageBand === ab
+                              ? 'bg-[#0D113E] text-[#F5C518] border-[#0D113E]'
+                              : 'bg-[#F4F6FB] text-slate-700 border-[#E2E8F0]'
+                          }`}
+                        >
+                          {ab}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="font-semibold text-slate-700 mb-1.5">Life Stage</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {LIFE_STAGES.map((ls) => (
+                        <button
+                          key={ls}
+                          type="button"
+                          onClick={() => setLifeStage(ls)}
+                          className={`px-2.5 py-1 rounded-lg font-bold border ${
+                            lifeStage === ls
+                              ? 'bg-[#0D113E] text-[#F5C518] border-[#0D113E]'
+                              : 'bg-[#F4F6FB] text-slate-700 border-[#E2E8F0]'
+                          }`}
+                        >
+                          {ls}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="font-semibold text-slate-700 mb-1.5">Sector / Occupation</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {SECTORS.map((sec) => (
+                        <button
+                          key={sec}
+                          type="button"
+                          onClick={() => setSector(sec)}
+                          className={`px-2.5 py-1 rounded-lg font-bold border ${
+                            sector === sec
+                              ? 'bg-[#0D113E] text-[#F5C518] border-[#0D113E]'
+                              : 'bg-[#F4F6FB] text-slate-700 border-[#E2E8F0]'
+                          }`}
+                        >
+                          {sec}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <label className="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={pdpaConsent}
+                    onChange={(e) => setPdpaConsent(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300"
+                  />
+                  <span>
+                    Opt in to D3 Member Pass for future halal perks, Umrah benefits & community updates (PDPA compliant; you can withdraw anytime).
+                  </span>
+                </label>
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    disabled={!pdpaConsent}
+                    onClick={() =>
+                      optInMemberPass({
+                        order_ref: order.order_ref,
+                        phone: order.phone,
+                        full_name: order.participant_name,
+                        age_band: ageBand,
+                        life_stage: lifeStage,
+                        sector,
+                      })
+                    }
+                    className="px-4 py-2.5 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] disabled:opacity-45 disabled:cursor-not-allowed text-[#0D113E] text-xs font-bold"
+                  >
+                    Save & Unlock D3 Member Pass
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPassSkipped(true)}
+                    className="px-4 py-2.5 rounded-xl border border-[#E2E8F0] text-xs font-semibold text-slate-600 hover:bg-[#F4F6FB]"
+                  >
+                    Skip to Certificate -&gt;
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

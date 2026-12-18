@@ -297,6 +297,37 @@ export interface AuthSession {
   loggedInAt: string;
 }
 
+export interface RoadmapItem {
+  id: string;
+  track: 'tenant' | 'd3_admin';
+  title: string;
+  description: string;
+  status: 'Live V1.0' | 'In Build' | 'Phase 2' | 'Phase 3';
+  created_at: string;
+}
+
+export interface PastDonorRecord {
+  id: string;
+  tenant_id: string;
+  name: string;
+  phone: string;
+  email: string;
+  last_program: string;
+  last_niyah: string;
+  created_at: string;
+}
+
+export interface MemberPassProfile {
+  id: string;
+  order_ref: string;
+  phone: string;
+  full_name: string;
+  age_band: '18-24' | '25-34' | '35-44' | '45-54' | '55+';
+  life_stage: 'Single' | 'Young Family' | 'Parents' | 'Retiree';
+  sector: string;
+  pdpa_opt_in_at: string;
+}
+
 export interface AmanahState {
   tenants: Tenant[];
   profiles: Profile[];
@@ -311,4 +342,7 @@ export interface AmanahState {
   webhookLogs: WebhookLog[];
   auditLogs: AuditLog[];
   exceptions: ExceptionRecord[];
+  roadmapItems?: RoadmapItem[];
+  pastDonors?: PastDonorRecord[];
+  memberPasses?: MemberPassProfile[];
 }

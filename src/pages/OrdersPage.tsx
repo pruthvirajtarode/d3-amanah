@@ -3,10 +3,12 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  Copy,
   Download,
   Plus,
   Search,
   ShoppingBag,
+  Upload,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -33,7 +35,8 @@ const ALL_STATUSES: OrderStatus[] = [
 ];
 
 export const OrdersPage: React.FC = () => {
-  const { state, activeTenant, createOrder, updateOrderStatus, resolveException } = useAmanah();
+  const { state, activeTenant, createOrder, updateOrderStatus, resolveException, importPastDonors } =
+    useAmanah();
   const tenantId = activeTenant?.id || 'tenant-sg-001';
   const currency = activeTenant?.currency || 'SGD';
 
@@ -42,6 +45,7 @@ export const OrdersPage: React.FC = () => {
   const [showCreate, setShowCreate] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const tenantProgrammes = useMemo(
     () => state.programmes.filter((p) => p.tenant_id === tenantId && p.is_active),
@@ -113,6 +117,24 @@ export const OrdersPage: React.FC = () => {
       }
     });
     const q = query.trim().toLowerCase();
+    // Merge imported past donors (Track B) scoped strictly to this tenant
+    (state.pastDonors || [])
+      .filter((pd) => pd.tenant_id === tenantId)
+      .forEach((pd) => {
+        const key = `${pd.name.toLowerCase()}|${pd.email.toLowerCase()}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            name: pd.name,
+            email: pd.email,
+            phone: pd.phone,
+            orderCount: 0,
+            totalShares: 0,
+            totalSpent: 0,
+            orderRefs: [pd.last_program ? `Past: ${pd.last_program}` : 'Imported Past Donor'],
+          });
+        }
+      });
+
     return Array.from(map.values()).filter(
       (p) =>
         !q ||
@@ -120,7 +142,54 @@ export const OrdersPage: React.FC = () => {
         p.email.toLowerCase().includes(q) ||
         p.phone.toLowerCase().includes(q)
     );
-  }, [allTenantOrders, query]);
+  }, [allTenantOrders, state.pastDonors, tenantId, query]);
+
+  const handlePastDonorCsvUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || '');
+      const lines = text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length < 2) return;
+      const rows = lines.slice(1).map((line) => {
+        const cols = line.split(',').map((c) => c.replace(/^"|"$/g, '').trim());
+        return {
+          name: cols[0] || '',
+          phone: cols[1] || '',
+          email: cols[2] || '',
+          last_program: cols[3] || 'Qurban 2026',
+          last_niyah: cols[4] || cols[0] || '',
+        };
+      });
+      const added = importPastDonors(tenantId, rows);
+      setToast(`Imported ${added} past donor(s). Pre-filled magic booking links are ready to copy.`);
+      setTimeout(() => setToast(null), 5000);
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleCopyPrefillLink = (p: { name: string; phone: string; email: string }) => {
+    const slug = activeTenant?.slug || 'd3-amanah-sg';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://d3-amanah.vercel.app';
+    const params = new URLSearchParams({
+      name: p.name,
+      phone: p.phone,
+      email: p.email,
+      niyah: p.name,
+    });
+    const link = `${origin}/book/${slug}?${params.toString()}`;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(link).catch(() => {});
+    }
+    const k = `${p.name}-${p.email}`;
+    setCopiedKey(k);
+    setTimeout(() => setCopiedKey(null), 2500);
+  };
 
   const kpis = useMemo(() => {
     const totalOrders = allTenantOrders.length;
@@ -408,6 +477,18 @@ export const OrdersPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {view === 'participants' && (
+              <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E2E8F0] bg-[#F4F6FB] hover:bg-slate-200/70 text-[#0D113E] text-xs font-bold cursor-pointer">
+                <Upload className="w-3.5 h-3.5 text-[#2563EB]" />
+                <span>Import Past Donors CSV</span>
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={handlePastDonorCsvUpload}
+                  className="hidden"
+                />
+              </label>
+            )}
             <button
               type="button"
               onClick={view === 'orders' ? handleExportOrdersCsv : handleExportParticipantsCsv}
@@ -522,30 +603,44 @@ export const OrdersPage: React.FC = () => {
                   <th className="pb-2.5 font-semibold">Total Shares</th>
                   <th className="pb-2.5 font-semibold">Total Value</th>
                   <th className="pb-2.5 font-semibold">Order References</th>
+                  <th className="pb-2.5 font-semibold">1-Tap Returning Link</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
-                {participantsList.map((p) => (
-                  <tr key={`${p.name}-${p.email}`} className="hover:bg-[#F8FAFC]">
-                    <td className="py-3 pr-3 font-bold text-[#0D113E]">{p.name}</td>
-                    <td className="py-3 pr-3 text-slate-600">
-                      <div>{p.email}</div>
-                      <div className="text-[11px] text-slate-400">{p.phone}</div>
-                    </td>
-                    <td className="py-3 pr-3 font-mono-code font-bold text-[#0D113E]">
-                      {p.orderCount}
-                    </td>
-                    <td className="py-3 pr-3 font-mono-code font-bold text-[#2563EB]">
-                      {p.totalShares}
-                    </td>
-                    <td className="py-3 pr-3 font-bold text-[#0D113E]">
-                      {formatCurrency(p.totalSpent, currency)}
-                    </td>
-                    <td className="py-3 font-mono-code text-[11px] text-slate-500">
-                      {p.orderRefs.join(', ')}
-                    </td>
-                  </tr>
-                ))}
+                {participantsList.map((p) => {
+                  const rowKey = `${p.name}-${p.email}`;
+                  return (
+                    <tr key={rowKey} className="hover:bg-[#F8FAFC]">
+                      <td className="py-3 pr-3 font-bold text-[#0D113E]">{p.name}</td>
+                      <td className="py-3 pr-3 text-slate-600">
+                        <div>{p.email}</div>
+                        <div className="text-[11px] text-slate-400">{p.phone}</div>
+                      </td>
+                      <td className="py-3 pr-3 font-mono-code font-bold text-[#0D113E]">
+                        {p.orderCount}
+                      </td>
+                      <td className="py-3 pr-3 font-mono-code font-bold text-[#2563EB]">
+                        {p.totalShares}
+                      </td>
+                      <td className="py-3 pr-3 font-bold text-[#0D113E]">
+                        {formatCurrency(p.totalSpent, currency)}
+                      </td>
+                      <td className="py-3 pr-3 font-mono-code text-[11px] text-slate-500">
+                        {p.orderRefs.join(', ')}
+                      </td>
+                      <td className="py-3">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyPrefillLink(p)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F4F6FB] hover:bg-[#0D113E] text-[#0D113E] hover:text-white text-[11px] font-bold transition-colors"
+                        >
+                          <Copy className="w-3 h-3" />
+                          <span>{copiedKey === rowKey ? 'Copied!' : 'Pre-Fill Link'}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

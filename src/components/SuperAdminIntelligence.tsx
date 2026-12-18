@@ -1,11 +1,13 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   BarChart3,
   CheckCircle2,
   Download,
   Globe,
   MapPin,
+  Plus,
   ShieldCheck,
+  Trash2,
   TrendingUp,
   Users,
   Wallet,
@@ -25,17 +27,30 @@ import {
   YAxis,
 } from 'recharts';
 import { jsPDF } from 'jspdf';
-import type { Programme, Tenant } from '../types/amanah';
+import { useAmanah } from '../context/AmanahContext';
+import type { Programme, RoadmapItem, Tenant } from '../types/amanah';
 
-const SG_POSTAL_SECTORS = [
-  { prefix: '52', district: 'Tampines', shares: 148, intensity: 'high' },
-  { prefix: '54', district: 'Sengkang', shares: 132, intensity: 'high' },
-  { prefix: '73', district: 'Woodlands', shares: 118, intensity: 'high' },
-  { prefix: '68', district: 'Choa Chu Kang', shares: 94, intensity: 'medium' },
-  { prefix: '46', district: 'Bedok', shares: 89, intensity: 'medium' },
-  { prefix: '51', district: 'Pasir Ris', shares: 76, intensity: 'medium' },
-  { prefix: '60', district: 'Jurong East', shares: 64, intensity: 'low' },
-  { prefix: '53', district: 'Hougang', shares: 58, intensity: 'low' },
+interface SgDistrictPoint {
+  prefix: string;
+  district: string;
+  shares: number;
+  intensity: 'high' | 'medium' | 'low';
+  cx: number;
+  cy: number;
+  r: number;
+}
+
+// Geographic coordinates mapped onto a 500x300 Singapore island SVG viewBox
+const SG_MAP_DISTRICTS: SgDistrictPoint[] = [
+  { prefix: '73', district: 'Woodlands', shares: 118, intensity: 'high', cx: 208, cy: 62, r: 22 },
+  { prefix: '54', district: 'Sengkang', shares: 132, intensity: 'high', cx: 318, cy: 100, r: 25 },
+  { prefix: '52', district: 'Tampines', shares: 148, intensity: 'high', cx: 386, cy: 134, r: 27 },
+  { prefix: '51', district: 'Pasir Ris', shares: 76, intensity: 'medium', cx: 392, cy: 104, r: 17 },
+  { prefix: '53', district: 'Hougang', shares: 58, intensity: 'low', cx: 315, cy: 132, r: 15 },
+  { prefix: '46', district: 'Bedok', shares: 89, intensity: 'medium', cx: 368, cy: 168, r: 19 },
+  { prefix: '68', district: 'Choa Chu Kang', shares: 94, intensity: 'medium', cx: 152, cy: 112, r: 20 },
+  { prefix: '60', district: 'Jurong East', shares: 64, intensity: 'low', cx: 140, cy: 172, r: 16 },
+  { prefix: '08', district: 'Central / Kampong Gelam', shares: 82, intensity: 'medium', cx: 266, cy: 198, r: 18 },
 ];
 
 const COUNTRY_VELOCITY = [
@@ -59,35 +74,106 @@ const ANIMAL_SPLIT = [
   { name: 'Palestine Aid Pack', value: 15, color: '#E93A7D' },
 ];
 
-const TENANT_ROADMAP_10 = [
-  { id: '01', title: 'Year-Round Islamic Giving (Aqiqah, Fidyah, Sadaqah, Wakaf, Badal Haji)', status: 'Phase 2' },
-  { id: '02', title: 'Bulk WhatsApp Broadcast & Campaign Builder (Prepaid Wallet)', status: 'Phase 2' },
-  { id: '03', title: 'Agent / Reseller / Ustaz Affiliate Portal & Commission Engine', status: 'Phase 2' },
-  { id: '04', title: 'Short Video Proof (10-15s) & Auto-Expiring Media Hosting', status: 'Phase 2' },
-  { id: '05', title: 'Accounting & Reconciliation Export Pack (Xero / QuickBooks / CSV)', status: 'Live V1.0' },
-  { id: '06', title: 'Supplier Cost & Batch Margin Ledger (Farm Head Costs vs Retail)', status: 'Phase 3' },
-  { id: '07', title: 'Multi-Language Storefront & Certificates (EN / MS / AR)', status: 'Phase 2' },
-  { id: '08', title: 'Batch Print-Ready Certificate Pack (SG Courier Add-On)', status: 'Phase 3' },
-  { id: '09', title: 'Abandoned Checkout Recovery Alerts (Single WhatsApp / Email Nudge)', status: 'Phase 2' },
-  { id: '10', title: 'Agency Benchmark Widget vs Anonymized Singapore Market Median', status: 'Phase 3' },
-];
-
-const D3_INTELLIGENCE_15 = [
-  { id: '01', title: 'Singapore Postal Sector Demand Heatmap (2-Digit Prefix)', status: 'Live Preview' },
-  { id: '02', title: 'Country Preference Velocity Index (Shaban to Dhul Hijjah)', status: 'Live Preview' },
-  { id: '03', title: 'Price Elasticity & Checkout Drop-Off Curve', status: 'Phase 2' },
-  { id: '04', title: 'Share vs Whole-Animal Split Analytics', status: 'Live Preview' },
-  { id: '05', title: 'Product Mix Tracker (Seasonal Qurban vs Evergreen Giving)', status: 'Phase 2' },
-  { id: '06', title: 'Days-to-Raya Booking Velocity Curve (T-60 to T-7)', status: 'Live Preview' },
-  { id: '07', title: 'Day-of-Week & Hour-of-Day Conversion Heatmap', status: 'Phase 2' },
-  { id: '08', title: 'Anonymized Repeat-Donor Cohort Rate (Salted One-Way Hash)', status: 'Phase 2' },
-  { id: '09', title: 'Multi-Niyah Basket Segmentation (Single / Family / 7-Name)', status: 'Phase 2' },
-  { id: '10', title: 'Payment Method Mix & Value Breakdown (PayNow vs Card)', status: 'Live Preview' },
-  { id: '11', title: 'Shared Funnel Abandonment Diagnostics', status: 'Phase 2' },
-  { id: '12', title: 'Tenant Health & Quota Utilization Upgrade Leads Board', status: 'Live Preview' },
-  { id: '13', title: 'Prepaid WhatsApp Wallet Float & Meta Margin Telemetry', status: 'SQL Ready' },
-  { id: '14', title: 'Farm Fulfilment & Certificate SLA Bottleneck Tracker', status: 'Phase 2' },
-  { id: '15', title: 'One-Click "State of SG Qurban" Anonymized PDF Report Generator', status: 'Live Preview' },
+const DEFAULT_ROADMAP_ITEMS: RoadmapItem[] = [
+  {
+    id: 'seed-t-01',
+    track: 'tenant',
+    title: 'Year-Round Islamic Giving (Aqiqah, Fidyah, Sadaqah, Wakaf, Badal Haji)',
+    description:
+      'Toggleable product types using the same storefront, Niyah capture, and QR certificate engine so agencies generate steady revenue 12 months a year.',
+    status: 'Phase 2',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-t-02',
+    track: 'tenant',
+    title: 'Past-Donor CSV Import & Pre-Filled 1-Tap Magic Links',
+    description:
+      'Allows agencies to import past buyers inside their own tenant workspace and send pre-filled returning-donor booking links for 10-second checkout.',
+    status: 'Live V1.0',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-t-03',
+    track: 'tenant',
+    title: 'Bulk WhatsApp Broadcast & Campaign Builder (Prepaid Wallet)',
+    description:
+      'Segment past buyers by country or programme and schedule Meta Marketing templates ahead of Ramadan and Dhul Hijjah using the prepaid wallet.',
+    status: 'Phase 2',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-t-04',
+    track: 'tenant',
+    title: 'Agent / Reseller / Ustaz Affiliate Portal',
+    description:
+      'Unique referral links and promo codes for independent ustaz, mosque volunteers, or community leaders with live sales tracking and commission payouts.',
+    status: 'Phase 2',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-t-05',
+    track: 'tenant',
+    title: 'Short Video Proof (10-15s) & Auto-Expiring Media Hosting',
+    description:
+      'Attach short slaughter video clips alongside photos via Farm Partner PWA or Starter upload, accessible directly from the Participant Portal QR link.',
+    status: 'Phase 2',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-t-06',
+    track: 'tenant',
+    title: 'Multi-Language Storefront & Certificates (EN / MS / AR)',
+    description:
+      'Toggle Bahasa Melayu, English, and Arabic across the booking checkout, WhatsApp alerts, and generated QR PDF certificates.',
+    status: 'Phase 2',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-d-01',
+    track: 'd3_admin',
+    title: 'Visual Singapore Postal Sector Demand Heatmap (2-Digit Prefix)',
+    description:
+      'Interactive Singapore island map plotting anonymized order density across districts (Tampines, Sengkang, Woodlands, Jurong) to identify underserved areas.',
+    status: 'Live V1.0',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-d-02',
+    track: 'd3_admin',
+    title: 'D3 Member Pass Opt-In Flywheel (Peak-Trust Certificate Moment)',
+    description:
+      'Optional 1-tap Age Band, Life Stage, and Sector opt-in card shown right below the QR certificate download with immutable PDPA consent timestamping.',
+    status: 'Live V1.0',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-d-03',
+    track: 'd3_admin',
+    title: 'Prepaid WhatsApp Wallet Float & Meta Margin Telemetry',
+    description:
+      'Tracks integer micro-cent balances, atomic send-time reservations, annual pooled utility burn rate, and net Meta API margin across all tenants.',
+    status: 'In Build',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-d-04',
+    track: 'd3_admin',
+    title: 'Anonymized Repeat-Donor Cohort & Age Segmentation',
+    description:
+      'Uses one-way salted phone hashes plus opted-in D3 Member Pass profiles to measure multi-year retention and Qurban-to-Aqiqah cross-over.',
+    status: 'Phase 2',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-d-05',
+    track: 'd3_admin',
+    title: 'One-Click "State of SG Qurban" Anonymized PDF Report Generator',
+    description:
+      'Exports clean anonymized charts and YoY stats as an executive PDF deck to position Daredevil Digital as Singapore industry authority.',
+    status: 'Live V1.0',
+    created_at: '2026-12-01T00:00:00Z',
+  },
 ];
 
 interface MarketIntelligenceProps {
@@ -99,6 +185,11 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
   tenants,
   programmes,
 }) => {
+  const { state } = useAmanah();
+  const [selectedDistrict, setSelectedDistrict] = useState<SgDistrictPoint>(SG_MAP_DISTRICTS[2]);
+
+  const memberPassCount = (state.memberPasses || []).length;
+
   const handleExportStateOfQurbanPdf = () => {
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     doc.setFillColor(8, 8, 87);
@@ -120,6 +211,7 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
     doc.text('Top SG Demand Districts: 52 Tampines, 54 Sengkang, 73 Woodlands, 68 Choa Chu Kang', 14, 68);
     doc.text('Animal Mix: 58% 1/7 Cow Share | 27% Whole Sheep/Goat | 15% Palestine Aid Pack', 14, 76);
     doc.text('Peak Booking Window: T-14 to T-7 Days Before Hari Raya Haji (May 17, 2027)', 14, 84);
+    doc.text(`D3 Member Pass Opt-Ins Recorded: ${memberPassCount}`, 14, 92);
     doc.text('Generated by Daredevil Digital (D3) Super Admin Intelligence Cloud', 14, 195);
     doc.save('D3_Amanah_State_of_SG_Qurban_Report.pdf');
   };
@@ -137,7 +229,7 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
             Singapore & Malaysia Qurban Market Intelligence
           </h2>
           <p className="text-xs text-white/75 mt-0.5">
-            Aggregated district demand, country velocity, basket sizing, and tenant upgrade leads with zero cross-tenant PII exposure.
+            Aggregated Singapore district heatmap, country velocity, basket sizing, D3 Member Pass opt-ins, and tenant upgrade leads.
           </p>
         </div>
         <button
@@ -164,11 +256,13 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
         </div>
         <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 shadow-card">
           <div className="flex items-center justify-between text-xs text-slate-500 font-bold uppercase mb-1">
-            <span>Multi-Niyah Basket</span>
+            <span>D3 Member Pass Opt-Ins</span>
             <BarChart3 className="w-4 h-4 text-[#E93A7D]" />
           </div>
-          <div className="font-heading font-extrabold text-2xl text-[#0D113E]">2.4 Names</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">Avg Family Bundle per Checkout</div>
+          <div className="font-heading font-extrabold text-2xl text-[#0D113E]">
+            {124 + memberPassCount}
+          </div>
+          <div className="text-[11px] text-slate-500 mt-0.5">First-Party PDPA Consented</div>
         </div>
         <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 shadow-card">
           <div className="flex items-center justify-between text-xs text-slate-500 font-bold uppercase mb-1">
@@ -190,52 +284,144 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
         </div>
       </div>
 
-      {/* Row 1: SG Postal Sector Heatmap + Country Preference Velocity */}
+      {/* Row 1: VISUAL SINGAPORE ISLAND DEMAND HEATMAP + Country Preference Velocity */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        <div className="xl:col-span-5 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
-          <div className="flex items-center justify-between mb-4">
+        <div className="xl:col-span-6 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 flex flex-col justify-between">
+          <div className="flex items-start justify-between gap-2 mb-3">
             <div>
               <h3 className="font-heading font-bold text-base text-[#0D113E] flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-[#E93A7D]" />
-                <span>SG Postal Sector Demand Heatmap</span>
+                <span>Singapore Postal Sector Demand Map</span>
               </h3>
-              <p className="text-xs text-slate-500">Anonymized 2-digit postal prefix density</p>
+              <p className="text-xs text-slate-500">
+                Click any hotspot bubble on Singapore island to inspect anonymized 2-digit prefix demand
+              </p>
             </div>
-            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#F4F6FB] text-[#0D113E]">
-              2-Digit Prefix
-            </span>
+            <div className="flex items-center gap-2 text-[10px] font-bold shrink-0">
+              <span className="inline-flex items-center gap-1 text-rose-600">
+                <span className="w-2 h-2 rounded-full bg-[#E93A7D]" /> High
+              </span>
+              <span className="inline-flex items-center gap-1 text-[#2563EB]">
+                <span className="w-2 h-2 rounded-full bg-[#2563EB]" /> Med
+              </span>
+              <span className="inline-flex items-center gap-1 text-emerald-600">
+                <span className="w-2 h-2 rounded-full bg-[#10B981]" /> Growing
+              </span>
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            {SG_POSTAL_SECTORS.map((s) => (
-              <div
-                key={s.prefix}
-                className={`p-3 rounded-xl border ${
-                  s.intensity === 'high'
-                    ? 'bg-[#0D113E] text-white border-[#0D113E]'
-                    : s.intensity === 'medium'
-                    ? 'bg-[#2563EB]/10 text-[#0D113E] border-[#2563EB]/25'
-                    : 'bg-[#F4F6FB] text-[#0D113E] border-[#E2E8F0]'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono-code text-xs font-bold opacity-80">D{s.prefix}</span>
-                  <span
-                    className={`font-mono-code text-xs font-extrabold ${
-                      s.intensity === 'high' ? 'text-[#F5C518]' : 'text-[#0D113E]'
-                    }`}
+          {/* Crisp Vector SVG Map of Singapore Island with Glowing Heat Zones */}
+          <div className="relative rounded-2xl bg-[#F4F7FC] border border-[#E2E8F0] p-2 overflow-hidden">
+            <svg
+              viewBox="0 0 500 280"
+              className="w-full h-56 sm:h-64 select-none"
+              role="img"
+              aria-label="Singapore Postal Sector Demand Heatmap"
+            >
+              <defs>
+                <radialGradient id="heatHigh" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#E93A7D" stopOpacity="0.85" />
+                  <stop offset="55%" stopColor="#F5C518" stopOpacity="0.45" />
+                  <stop offset="100%" stopColor="#F5C518" stopOpacity="0" />
+                </radialGradient>
+                <radialGradient id="heatMed" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#2563EB" stopOpacity="0.75" />
+                  <stop offset="60%" stopColor="#38BDF8" stopOpacity="0.35" />
+                  <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+                </radialGradient>
+                <radialGradient id="heatLow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#10B981" stopOpacity="0.7" />
+                  <stop offset="60%" stopColor="#34D399" stopOpacity="0.3" />
+                  <stop offset="100%" stopColor="#34D399" stopOpacity="0" />
+                </radialGradient>
+              </defs>
+
+              {/* Subtle sea grid lines */}
+              <g stroke="#E2E8F0" strokeWidth="0.7" strokeDasharray="3 3">
+                <line x1="0" y1="70" x2="500" y2="70" />
+                <line x1="0" y1="140" x2="500" y2="140" />
+                <line x1="0" y1="210" x2="500" y2="210" />
+                <line x1="125" y1="0" x2="125" y2="280" />
+                <line x1="250" y1="0" x2="250" y2="280" />
+                <line x1="375" y1="0" x2="375" y2="280" />
+              </g>
+
+              {/* Main Singapore Island Silhouette */}
+              <path
+                d="M 64 162 C 74 134, 108 98, 152 72 C 185 52, 218 40, 260 52 C 292 60, 326 68, 362 84 C 398 98, 434 102, 456 120 C 464 132, 450 152, 424 168 C 394 184, 364 196, 330 208 C 296 220, 268 232, 232 226 C 194 220, 156 212, 118 202 C 88 194, 56 184, 64 162 Z"
+                fill="#FFFFFF"
+                stroke="#94A3B8"
+                strokeWidth="2"
+              />
+              {/* Pulau Ubin & Pulau Tekong */}
+              <ellipse cx="388" cy="70" rx="16" ry="7" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.5" />
+              <ellipse cx="440" cy="82" rx="14" ry="10" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.5" />
+              {/* Sentosa */}
+              <ellipse cx="242" cy="242" rx="15" ry="6" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.5" />
+
+              {/* District Heat Bubbles */}
+              {SG_MAP_DISTRICTS.map((d) => {
+                const isSelected = selectedDistrict.prefix === d.prefix;
+                const fillGrad =
+                  d.intensity === 'high'
+                    ? 'url(#heatHigh)'
+                    : d.intensity === 'medium'
+                    ? 'url(#heatMed)'
+                    : 'url(#heatLow)';
+                const dotColor =
+                  d.intensity === 'high'
+                    ? '#E93A7D'
+                    : d.intensity === 'medium'
+                    ? '#2563EB'
+                    : '#10B981';
+
+                return (
+                  <g
+                    key={d.prefix}
+                    onClick={() => setSelectedDistrict(d)}
+                    className="cursor-pointer"
                   >
-                    {s.shares} shares
-                  </span>
-                </div>
-                <div className="text-xs font-semibold mt-1">{s.district}</div>
+                    <circle cx={d.cx} cy={d.cy} r={d.r * 1.45} fill={fillGrad} />
+                    <circle
+                      cx={d.cx}
+                      cy={d.cy}
+                      r={isSelected ? 7.5 : 5.5}
+                      fill={dotColor}
+                      stroke="#FFFFFF"
+                      strokeWidth="2"
+                    />
+                    <text
+                      x={d.cx}
+                      y={d.cy - 10}
+                      textAnchor="middle"
+                      fontSize="9.5"
+                      fontWeight="700"
+                      fill="#0D113E"
+                    >
+                      D{d.prefix}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+
+            {/* Selected District Readout Bar */}
+            <div className="mt-2 p-2.5 rounded-xl bg-white border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-md bg-[#0D113E] text-[#F5C518] font-mono-code font-bold">
+                  Prefix {selectedDistrict.prefix}
+                </span>
+                <span className="font-bold text-[#0D113E]">{selectedDistrict.district}</span>
               </div>
-            ))}
+              <div className="font-mono-code font-bold text-[#0D113E]">
+                {selectedDistrict.shares} Anonymized Shares ({selectedDistrict.intensity.toUpperCase()} Demand)
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="xl:col-span-7 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
-          <div className="mb-4">
+        <div className="xl:col-span-6 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 flex flex-col justify-between">
+          <div className="mb-3">
             <h3 className="font-heading font-bold text-base text-[#0D113E] flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-[#2563EB]" />
               <span>Country Preference Velocity Index</span>
@@ -265,6 +451,20 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
                 <Line type="monotone" dataKey="Cambodia" stroke="#F5C518" strokeWidth={2.5} dot={{ r: 3 }} />
               </LineChart>
             </ResponsiveContainer>
+          </div>
+          <div className="flex flex-wrap gap-4 pt-2 text-[11px] font-semibold text-slate-600">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#0D113E]" /> Indonesia
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#E93A7D]" /> Palestine
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB]" /> Australia
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#F5C518]" /> Cambodia
+            </span>
           </div>
         </div>
       </div>
@@ -362,95 +562,235 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
 };
 
 export const SuperAdminRoadmapBoard: React.FC = () => {
+  const { state, addRoadmapItem, updateRoadmapStatus, deleteRoadmapItem } = useAmanah();
+  const [showAdd, setShowAdd] = useState(false);
+  const [form, setForm] = useState({
+    track: 'tenant' as 'tenant' | 'd3_admin',
+    title: '',
+    description: '',
+    status: 'Phase 2' as RoadmapItem['status'],
+  });
+
+  const combinedItems = useMemo(() => {
+    const custom = state.roadmapItems || [];
+    return [...custom, ...DEFAULT_ROADMAP_ITEMS];
+  }, [state.roadmapItems]);
+
+  const tenantItems = combinedItems.filter((i) => i.track === 'tenant');
+  const d3Items = combinedItems.filter((i) => i.track === 'd3_admin');
+
+  const handleAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.title.trim() || !form.description.trim()) return;
+    addRoadmapItem({
+      track: form.track,
+      title: form.title.trim(),
+      description: form.description.trim(),
+      status: form.status,
+    });
+    setForm({ track: 'tenant', title: '', description: '', status: 'Phase 2' });
+    setShowAdd(false);
+  };
+
+  const renderCard = (item: RoadmapItem, isCustom: boolean) => (
+    <div
+      key={item.id}
+      className="p-3.5 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] space-y-2"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start gap-2 min-w-0">
+          <CheckCircle2
+            className={`w-4 h-4 shrink-0 mt-0.5 ${
+              item.status === 'Live V1.0' ? 'text-emerald-600' : 'text-[#2563EB]'
+            }`}
+          />
+          <span className="text-xs font-bold text-[#0D113E] leading-snug">{item.title}</span>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isCustom ? (
+            <>
+              <select
+                value={item.status}
+                onChange={(e) => updateRoadmapStatus(item.id, e.target.value as RoadmapItem['status'])}
+                className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white border border-[#E2E8F0] text-[#0D113E]"
+              >
+                <option value="Live V1.0">Live V1.0</option>
+                <option value="In Build">In Build</option>
+                <option value="Phase 2">Phase 2</option>
+                <option value="Phase 3">Phase 3</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => deleteRoadmapItem(item.id)}
+                className="p-1 rounded-lg text-rose-500 hover:bg-rose-50"
+                title="Delete custom rollout"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </>
+          ) : (
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                item.status === 'Live V1.0'
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : 'bg-white border border-[#E2E8F0] text-slate-600'
+              }`}
+            >
+              {item.status}
+            </span>
+          )}
+        </div>
+      </div>
+      <p className="text-[11px] text-slate-600 leading-relaxed pl-6">{item.description}</p>
+    </div>
+  );
+
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-      {/* Left: 10 Tenant / Agency SaaS Features */}
-      <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 space-y-4">
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB]">
-              Part A: Client Agency Rollouts
-            </span>
-            <h2 className="font-heading font-bold text-base text-[#0D113E]">
-              10 SaaS Features for Tenants
-            </h2>
+    <div className="space-y-5">
+      <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-heading font-bold text-base text-[#0D113E]">
+            D3 Super Admin Product Rollout Tracker (Live & Editable)
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Add new Tenant SaaS features or D3 Super Admin Intelligence rollouts manually with 2-3 line specs synced to Supabase Cloud.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowAdd(true)}
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold shadow-xs"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Add Rollout Feature</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        {/* Left: Tenant SaaS Features */}
+        <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 space-y-3">
+          <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB]">
+                Part A: Client Agency Rollouts
+              </span>
+              <h3 className="font-heading font-bold text-base text-[#0D113E]">
+                SaaS Features for Tenants ({tenantItems.length})
+              </h3>
+            </div>
           </div>
-          <span className="px-2.5 py-1 rounded-full bg-[#F4F6FB] text-xs font-bold text-[#0D113E]">
-            10 Modules
-          </span>
+          <div className="space-y-2.5">
+            {tenantItems.map((item) => renderCard(item, !item.id.startsWith('seed-')))}
+          </div>
         </div>
 
-        <div className="space-y-2">
-          {TENANT_ROADMAP_10.map((item) => (
-            <div
-              key={item.id}
-              className="p-3 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] flex items-center justify-between gap-3"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="font-mono-code text-xs font-bold text-[#2563EB] shrink-0">
-                  {item.id}
-                </span>
-                <span className="text-xs font-semibold text-[#0D113E]">{item.title}</span>
-              </div>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                  item.status.startsWith('Live')
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : 'bg-white border border-[#E2E8F0] text-slate-600'
-                }`}
-              >
-                {item.status}
+        {/* Right: D3 Super Admin Features */}
+        <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 space-y-3">
+          <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
+            <div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#E93A7D]">
+                Part B: Daredevil Digital Internal Cloud
               </span>
+              <h3 className="font-heading font-bold text-base text-[#0D113E]">
+                D3 Super Admin Features ({d3Items.length})
+              </h3>
             </div>
-          ))}
+          </div>
+          <div className="space-y-2.5">
+            {d3Items.map((item) => renderCard(item, !item.id.startsWith('seed-')))}
+          </div>
         </div>
       </div>
 
-      {/* Right: 15 D3 Super Admin Intelligence Features */}
-      <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 space-y-4">
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#E93A7D]">
-              Part B: Daredevil Digital Internal Cloud
-            </span>
-            <h2 className="font-heading font-bold text-base text-[#0D113E]">
-              15 D3 Super Admin Intelligence Features
-            </h2>
-          </div>
-          <span className="px-2.5 py-1 rounded-full bg-[#0D113E] text-[#F5C518] text-xs font-bold">
-            15 Modules
-          </span>
-        </div>
+      {/* Add Manual Rollout Feature Modal */}
+      {showAdd && (
+        <div className="fixed inset-0 z-50 bg-[#0D113E]/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-lg p-6">
+            <h3 className="font-heading font-bold text-lg text-[#0D113E] mb-1">
+              Add Manual Rollout Feature
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Visible only to D3 Super Admin and synced live to your Supabase cloud workspace.
+            </p>
+            <form onSubmit={handleAdd} className="space-y-3.5">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Track</label>
+                  <select
+                    value={form.track}
+                    onChange={(e) =>
+                      setForm({ ...form, track: e.target.value as 'tenant' | 'd3_admin' })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm bg-white"
+                  >
+                    <option value="tenant">SaaS Feature for Tenants</option>
+                    <option value="d3_admin">D3 Super Admin Feature</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Status</label>
+                  <select
+                    value={form.status}
+                    onChange={(e) =>
+                      setForm({ ...form, status: e.target.value as RoadmapItem['status'] })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm bg-white"
+                  >
+                    <option value="Live V1.0">Live V1.0</option>
+                    <option value="In Build">In Build</option>
+                    <option value="Phase 2">Phase 2</option>
+                    <option value="Phase 3">Phase 3</option>
+                  </select>
+                </div>
+              </div>
 
-        <div className="space-y-2">
-          {D3_INTELLIGENCE_15.map((item) => (
-            <div
-              key={item.id}
-              className="p-3 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] flex items-center justify-between gap-3"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <CheckCircle2
-                  className={`w-4 h-4 shrink-0 ${
-                    item.status.includes('Live') || item.status.includes('SQL')
-                      ? 'text-emerald-600'
-                      : 'text-slate-400'
-                  }`}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Feature Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={form.title}
+                  onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  placeholder="e.g. Age Band Segmentation Analytics"
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
                 />
-                <span className="text-xs font-semibold text-[#0D113E]">{item.title}</span>
               </div>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                  item.status.includes('Live') || item.status.includes('SQL')
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : 'bg-white border border-[#E2E8F0] text-slate-600'
-                }`}
-              >
-                {item.status}
-              </span>
-            </div>
-          ))}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  2-3 Line Feature Description
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={form.description}
+                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  placeholder="Describe the business value, target users, and how this rollout helps agencies or D3..."
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+                <button
+                  type="button"
+                  onClick={() => setShowAdd(false)}
+                  className="px-4 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold"
+                >
+                  Save to Roadmap
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };
