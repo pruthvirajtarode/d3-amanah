@@ -3,24 +3,30 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
   Building2,
+  Check,
   CheckCircle2,
+  DollarSign,
   ExternalLink,
   Eye,
   Globe,
   Layers,
+  Lock,
   PauseCircle,
   PieChart as PieChartIcon,
   PlayCircle,
   Plus,
+  Search,
+  Sliders,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import {
   Area,
   AreaChart,
   Bar,
+  BarChart,
   CartesianGrid,
   Cell,
-  ComposedChart,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -31,17 +37,40 @@ import {
 import { AdminLayout } from '../components/Layout';
 import { AnimatedCounter } from '../components/AnimatedCounter';
 import { useAmanah } from '../context/AmanahContext';
-import { formatCurrency } from '../lib/domainEngine';
+import {
+  SAAS_FEATURE_CATALOG,
+  TIER_FEATURE_PRESETS,
+  TIER_PRICING_SGD,
+  formatCurrency,
+} from '../lib/domainEngine';
 import type { Currency, PlanTier, Tenant } from '../types/amanah';
 
-const SAAS_PALETTE = ['#0D113E', '#E93A7D', '#2563EB', '#F5C518', '#10B981'];
+type SuperTab = 'saas_dashboard' | 'sub_accounts' | 'saas_configurator';
+
+const PLAN_COLORS: Record<PlanTier, string> = {
+  Starter: '#2563EB',
+  Growth: '#F5C518',
+  Enterprise: '#0D113E',
+};
 
 export const SuperAdminPage: React.FC = () => {
-  const { state, createTenant, updateTenant, toggleTenantActive, impersonateTenant } = useAmanah();
+  const {
+    state,
+    createTenant,
+    updateTenant,
+    toggleTenantActive,
+    toggleTenantFeature,
+    applyTierPresetToTenant,
+    impersonateTenant,
+  } = useAmanah();
   const navigate = useNavigate();
 
+  const [tab, setTab] = useState<SuperTab>('saas_dashboard');
+  const [searchQuery, setSearchQuery] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [editingTenant, setEditingTenant] = useState<Tenant | null>(null);
+  const [manageTenantId, setManageTenantId] = useState<string | null>(null);
+
   const [form, setForm] = useState({
     brand_name: '',
     slug: '',
@@ -56,8 +85,27 @@ export const SuperAdminPage: React.FC = () => {
     plan_tier: 'Growth' as PlanTier,
   });
 
+  const managedTenant = useMemo(
+    () => state.tenants.find((t) => t.id === manageTenantId) || null,
+    [state.tenants, manageTenantId]
+  );
+
+  const filteredTenants = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return state.tenants;
+    return state.tenants.filter(
+      (t) =>
+        t.brand_name.toLowerCase().includes(q) ||
+        t.slug.toLowerCase().includes(q) ||
+        t.plan_tier.toLowerCase().includes(q)
+    );
+  }, [state.tenants, searchQuery]);
+
   const kpis = useMemo(() => {
     const activeAgencies = state.tenants.filter((t) => t.is_active).length;
+    const totalMrr = state.tenants
+      .filter((t) => t.is_active)
+      .reduce((sum, t) => sum + (t.monthly_fee_sgd || TIER_PRICING_SGD[t.plan_tier]), 0);
     const totalGmvSgdEquiv = state.orders.reduce((sum, o) => {
       const tenant = state.tenants.find((t) => t.id === o.tenant_id);
       const rate = tenant?.currency === 'MYR' ? 0.3 : 1;
@@ -71,41 +119,55 @@ export const SuperAdminPage: React.FC = () => {
     ).length;
     const webhookHealth =
       totalWebhooks === 0 ? 100 : Math.round((healthyWebhooks / totalWebhooks) * 100);
-    return { activeAgencies, totalGmvSgdEquiv, activeShares, totalQuota, webhookHealth };
+    return { activeAgencies, totalMrr, totalGmvSgdEquiv, activeShares, totalQuota, webhookHealth };
   }, [state]);
 
-  // Cloud GMV & Multi-Tenant Growth Chart
-  const cloudGrowthData = useMemo(
-    () => [
-      { month: 'Jul', sgGmv: 3400, myGmv: 1200, shares: 48 },
-      { month: 'Aug', sgGmv: 5800, myGmv: 2100, shares: 82 },
-      { month: 'Sep', sgGmv: 8900, myGmv: 3400, shares: 118 },
-      { month: 'Oct', sgGmv: 12400, myGmv: 4600, shares: 159 },
-      { month: 'Nov', sgGmv: 16800, myGmv: 6200, shares: 198 },
+  // GHL-style Stacked Bar Chart: MRR by Plan (Starter / Growth / Enterprise)
+  const mrrByPlanData = useMemo(() => {
+    const starterNow = state.tenants
+      .filter((t) => t.is_active && t.plan_tier === 'Starter')
+      .reduce((s, t) => s + t.monthly_fee_sgd, 0);
+    const growthNow = state.tenants
+      .filter((t) => t.is_active && t.plan_tier === 'Growth')
+      .reduce((s, t) => s + t.monthly_fee_sgd, 0);
+    const enterpriseNow = state.tenants
+      .filter((t) => t.is_active && t.plan_tier === 'Enterprise')
+      .reduce((s, t) => s + t.monthly_fee_sgd, 0);
+
+    return [
+      { month: 'Jul', Starter: 149, Growth: 349, Enterprise: 0 },
+      { month: 'Aug', Starter: 149, Growth: 349, Enterprise: 699 },
+      { month: 'Sep', Starter: 149, Growth: 698, Enterprise: 699 },
+      { month: 'Oct', Starter: 298, Growth: 698, Enterprise: 699 },
+      { month: 'Nov', Starter: 298, Growth: 1047, Enterprise: 699 },
       {
         month: 'Dec',
-        sgGmv: Math.max(21400, Math.round(kpis.totalGmvSgdEquiv * 8)),
-        myGmv: 7850,
-        shares: kpis.activeShares,
+        Starter: Math.max(starterNow, 149),
+        Growth: Math.max(growthNow, 349),
+        Enterprise: Math.max(enterpriseNow, 699),
       },
-    ],
-    [kpis.totalGmvSgdEquiv, kpis.activeShares]
-  );
+    ];
+  }, [state.tenants]);
 
-  // Agency Share Distribution Donut
-  const agencySharePie = useMemo(() => {
-    return state.tenants
-      .map((t) => {
-        const shares = state.programmes
-          .filter((p) => p.tenant_id === t.id)
-          .reduce((s, p) => s + p.shares_sold, 0);
-        return { name: t.brand_name, value: shares };
-      })
+  // GHL-style Donut Pie Chart: Customers by Plan (explicitly requested by Director)
+  const customersByPlanData = useMemo(() => {
+    const tiers: PlanTier[] = ['Starter', 'Growth', 'Enterprise'];
+    return tiers
+      .map((tier) => ({
+        name: tier,
+        value: state.tenants.filter((t) => t.plan_tier === tier).length,
+        mrr: state.tenants
+          .filter((t) => t.plan_tier === tier && t.is_active)
+          .reduce((s, t) => s + t.monthly_fee_sgd, 0),
+        color: PLAN_COLORS[tier],
+      }))
       .filter((d) => d.value > 0);
-  }, [state.tenants, state.programmes]);
+  }, [state.tenants]);
 
-  const gmvSpark = useMemo(() => cloudGrowthData.map((d) => ({ v: d.sgGmv + d.myGmv })), [cloudGrowthData]);
-  const shareSpark = useMemo(() => cloudGrowthData.map((d) => ({ v: d.shares })), [cloudGrowthData]);
+  const mrrSpark = useMemo(
+    () => mrrByPlanData.map((d) => ({ v: d.Starter + d.Growth + d.Enterprise })),
+    [mrrByPlanData]
+  );
 
   const handleOpenCreate = () => {
     setEditingTenant(null);
@@ -177,86 +239,113 @@ export const SuperAdminPage: React.FC = () => {
 
   return (
     <AdminLayout
-      title="D3 Super Admin Console"
-      subtitle="Multi-Tenant White-Label SaaS Agency Management by Daredevil Digital"
+      title="D3 Super Admin SaaS Console"
+      subtitle="Agency SaaS Breakdown, Sub-Account Feature Toggles (SaaS Mode) & Tier Configurator"
     >
       <div className="space-y-6 fade-up">
-        {/* Dynamic Cross-Tenant SaaS KPIs with Animated Counters & Sparklines */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div
-            className="rounded-2xl text-white p-5 shadow-elevated card-interactive relative overflow-hidden"
-            style={{
-              background: 'linear-gradient(135deg, #0D113E 0%, #171E62 100%)',
-            }}
-          >
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-bold text-white/75 uppercase tracking-wider">
-                Active Agencies
-              </span>
-              <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center">
-                <Building2 className="w-4 h-4 text-[#F5C518]" />
-              </div>
-            </div>
-            <div className="font-heading font-extrabold text-3xl tracking-tight">
-              <AnimatedCounter value={kpis.activeAgencies} />
-            </div>
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-xs text-[#F5C518] font-semibold">
-                {state.tenants.length} Provisioned Sub-Accounts
-              </span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 text-[10px] font-bold">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                LIVE
-              </span>
-            </div>
+        {/* Top GHL-Style Agency View Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex flex-wrap sm:flex-nowrap p-1 bg-white rounded-2xl border border-[#E2E8F0] shadow-card max-w-full">
+            {[
+              { id: 'saas_dashboard', label: '1. Agency SaaS Breakdown', short: '1. SaaS View' },
+              { id: 'sub_accounts', label: '2. Sub-Accounts & Toggles', short: '2. Sub-Accounts' },
+              { id: 'saas_configurator', label: '3. SaaS Tier Configurator', short: '3. SaaS Tiers' },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id as SuperTab)}
+                className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
+                  tab === item.id
+                    ? 'bg-[#0D113E] text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-[#F4F6FB]'
+                }`}
+              >
+                <span className="sm:hidden">{item.short}</span>
+                <span className="hidden sm:inline">{item.label}</span>
+              </button>
+            ))}
           </div>
 
-          <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card card-interactive flex flex-col justify-between">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                Cloud GMV Processed
-              </span>
-              <div className="w-8 h-8 rounded-xl bg-[#2563EB]/10 flex items-center justify-center">
-                <TrendingUp className="w-4 h-4 text-[#2563EB]" />
+          <button
+            type="button"
+            onClick={handleOpenCreate}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] font-bold text-xs shadow-sm hover:shadow transition-all"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Provision Sub-Account</span>
+          </button>
+        </div>
+
+        {/* ================================================================ */}
+        {/* TAB 1: AGENCY SAAS DASHBOARD (MRR BY PLAN + CUSTOMERS BY PLAN)   */}
+        {/* ================================================================ */}
+        {tab === 'saas_dashboard' && (
+          <div className="space-y-6">
+            {/* 4 Executive SaaS KPIs */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <div
+                className="rounded-2xl text-white p-5 shadow-elevated card-interactive relative overflow-hidden"
+                style={{ background: 'linear-gradient(135deg, #0D113E 0%, #171E62 100%)' }}
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] font-bold text-white/75 uppercase tracking-wider">
+                    Monthly Recurring (MRR)
+                  </span>
+                  <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center">
+                    <DollarSign className="w-4 h-4 text-[#F5C518]" />
+                  </div>
+                </div>
+                <div className="font-heading font-extrabold text-3xl tracking-tight">
+                  <AnimatedCounter value={kpis.totalMrr} prefix="S$" />
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <span className="text-xs text-[#F5C518] font-semibold">
+                    {kpis.activeAgencies} Active Sub-Accounts
+                  </span>
+                  <div className="w-16 h-7">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={mrrSpark}>
+                        <Area
+                          type="monotone"
+                          dataKey="v"
+                          stroke="#F5C518"
+                          strokeWidth={2}
+                          fill="#F5C518"
+                          fillOpacity={0.2}
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
               </div>
-            </div>
-            <div className="flex items-end justify-between gap-2">
-              <div>
+
+              <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card card-interactive flex flex-col justify-between">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    Cloud GMV Processed
+                  </span>
+                  <div className="w-8 h-8 rounded-xl bg-[#2563EB]/10 flex items-center justify-center">
+                    <TrendingUp className="w-4 h-4 text-[#2563EB]" />
+                  </div>
+                </div>
                 <div className="font-heading font-extrabold text-2xl text-[#0D113E]">
                   <AnimatedCounter value={kpis.totalGmvSgdEquiv} prefix="S$" decimals={2} />
                 </div>
                 <div className="text-[11px] text-emerald-600 font-semibold mt-1">
-                  +24.8% MoM Consolidated SGD
+                  Consolidated SG & MY Volume
                 </div>
               </div>
-              <div className="w-20 h-9">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={gmvSpark}>
-                    <Area
-                      type="monotone"
-                      dataKey="v"
-                      stroke="#2563EB"
-                      strokeWidth={2}
-                      fill="#2563EB"
-                      fillOpacity={0.18}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          </div>
 
-          <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card card-interactive flex flex-col justify-between">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                Active Shares in Cloud
-              </span>
-              <div className="w-8 h-8 rounded-xl bg-[#E93A7D]/10 flex items-center justify-center">
-                <Layers className="w-4 h-4 text-[#E93A7D]" />
-              </div>
-            </div>
-            <div className="flex items-end justify-between gap-2">
-              <div>
+              <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card card-interactive flex flex-col justify-between">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    Active Shares in Cloud
+                  </span>
+                  <div className="w-8 h-8 rounded-xl bg-[#E93A7D]/10 flex items-center justify-center">
+                    <Layers className="w-4 h-4 text-[#E93A7D]" />
+                  </div>
+                </div>
                 <div className="font-heading font-extrabold text-2xl text-[#0D113E]">
                   <AnimatedCounter value={kpis.activeShares} />
                 </div>
@@ -264,384 +353,719 @@ export const SuperAdminPage: React.FC = () => {
                   Zero Overselling ({kpis.totalQuota} Cap)
                 </div>
               </div>
-              <div className="w-20 h-9">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={shareSpark}>
-                    <Area
-                      type="monotone"
-                      dataKey="v"
-                      stroke="#E93A7D"
-                      strokeWidth={2}
-                      fill="#E93A7D"
-                      fillOpacity={0.18}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          </div>
 
-          <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card card-interactive flex flex-col justify-between">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                Webhook Health
-              </span>
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/10 flex items-center justify-center">
-                <Activity className="w-4 h-4 text-emerald-600" />
-              </div>
-            </div>
-            <div>
-              <div className="flex items-baseline justify-between">
-                <span className="font-heading font-extrabold text-2xl text-[#0D113E]">
-                  <AnimatedCounter value={kpis.webhookHealth} suffix="%" />
-                </span>
-                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
-                  Healthy
-                </span>
-              </div>
-              <div className="w-full h-1.5 rounded-full bg-[#F4F6FB] overflow-hidden mt-2">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-500"
-                  style={{ width: `${kpis.webhookHealth}%` }}
-                />
-              </div>
-              <div className="text-[11px] text-slate-500 mt-1.5">HMAC-SHA256 Sync Reliability</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Cross-Tenant SaaS Analytics Row (Combo Chart + Agency Donut Pie) */}
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-          <div className="xl:col-span-7 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-              <div>
-                <h2 className="font-heading font-bold text-base text-[#0D113E] flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-[#2563EB]" />
-                  <span>Multi-Tenant Cloud GMV & Share Growth</span>
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Singapore (SGD) + Malaysia (SGD equiv) growth trajectory across Qurban 1448H
-                </p>
-              </div>
-              <div className="flex items-center gap-3 text-[11px] font-semibold">
-                <span className="inline-flex items-center gap-1.5 text-[#0D113E]">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#0D113E]" />
-                  SG Cloud
-                </span>
-                <span className="inline-flex items-center gap-1.5 text-slate-600">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-[#F5C518]" />
-                  MY Cloud
-                </span>
-              </div>
-            </div>
-            <div className="h-56 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={cloudGrowthData} margin={{ top: 8, right: 8, left: -10, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="saasCloudGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#0D113E" stopOpacity={0.25} />
-                      <stop offset="95%" stopColor="#0D113E" stopOpacity={0.02} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                  <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#64748B' }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#0D113E',
-                      border: 'none',
-                      borderRadius: '12px',
-                      color: '#FFFFFF',
-                      fontSize: '12px',
-                    }}
-                  />
-                  <Bar dataKey="myGmv" name="MY Cloud (SGD eq)" fill="#F5C518" radius={[6, 6, 0, 0]} barSize={22} />
-                  <Area
-                    type="monotone"
-                    dataKey="sgGmv"
-                    name="SG Cloud (SGD)"
-                    stroke="#0D113E"
-                    strokeWidth={3}
-                    fillOpacity={1}
-                    fill="url(#saasCloudGrad)"
-                  />
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div className="xl:col-span-5 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 flex flex-col justify-between">
-            <div className="mb-3">
-              <h2 className="font-heading font-bold text-base text-[#0D113E] flex items-center gap-2">
-                <PieChartIcon className="w-4 h-4 text-[#2563EB]" />
-                <span>Cloud Share Split by Agency</span>
-              </h2>
-              <p className="text-xs text-slate-500">Live share volume across provisioned tenants</p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-3 flex-1">
-              <div className="sm:col-span-6 h-48 relative">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={agencySharePie}
-                      dataKey="value"
-                      nameKey="name"
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={48}
-                      outerRadius={74}
-                      paddingAngle={4}
-                      strokeWidth={0}
-                    >
-                      {agencySharePie.map((_, idx) => (
-                        <Cell key={idx} fill={SAAS_PALETTE[idx % SAAS_PALETTE.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#0D113E',
-                        border: 'none',
-                        borderRadius: '10px',
-                        color: '#FFFFFF',
-                        fontSize: '12px',
-                      }}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
-                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                  <span className="font-heading font-extrabold text-xl text-[#0D113E]">
-                    {kpis.activeShares}
+              <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card card-interactive flex flex-col justify-between">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    Webhook & Sync Health
                   </span>
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    Shares
-                  </span>
+                  <div className="w-8 h-8 rounded-xl bg-emerald-500/10 flex items-center justify-center">
+                    <Activity className="w-4 h-4 text-emerald-600" />
+                  </div>
                 </div>
-              </div>
-
-              <div className="sm:col-span-6 space-y-2.5">
-                {agencySharePie.map((item, idx) => {
-                  const pct =
-                    kpis.activeShares === 0
-                      ? 0
-                      : Math.round((item.value / kpis.activeShares) * 100);
-                  return (
-                    <div key={item.name} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs gap-2">
-                        <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 truncate">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: SAAS_PALETTE[idx % SAAS_PALETTE.length] }}
-                          />
-                          <span className="truncate">{item.name}</span>
-                        </span>
-                        <span className="font-mono-code font-bold text-[#0D113E] shrink-0">
-                          {pct}%
-                        </span>
-                      </div>
-                      <div className="w-full h-1.5 rounded-full bg-[#F4F6FB] overflow-hidden">
-                        <div
-                          className="h-full rounded-full"
-                          style={{
-                            width: `${pct}%`,
-                            backgroundColor: SAAS_PALETTE[idx % SAAS_PALETTE.length],
-                          }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Agencies Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-heading font-bold text-lg text-[#0D113E]">
-              Client Agency Sub-Accounts
-            </h2>
-            <p className="text-xs text-slate-500">
-              Configure white-label branding, PayNow UEN, WhatsApp numbers, plan tiers, or preview workspaces.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleOpenCreate}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] font-bold text-xs shadow-sm hover:shadow transition-all"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Provision New Agency</span>
-          </button>
-        </div>
-
-        {/* Tenant Cards Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {state.tenants.map((tenant) => {
-            const tenantOrders = state.orders.filter((o) => o.tenant_id === tenant.id);
-            const tenantGmv = tenantOrders.reduce((s, o) => s + o.total_amount, 0);
-            const tenantProgs = state.programmes.filter((p) => p.tenant_id === tenant.id);
-            const tenantShares = tenantProgs.reduce((s, p) => s + p.shares_sold, 0);
-            const tenantCap = tenantProgs.reduce((s, p) => s + p.quota_limit, 0);
-            const fillPct = tenantCap === 0 ? 0 : Math.min(100, Math.round((tenantShares / tenantCap) * 100));
-
-            return (
-              <div
-                key={tenant.id}
-                className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card card-interactive p-5 flex flex-col justify-between"
-              >
                 <div>
-                  <div className="flex items-start justify-between gap-3 mb-4">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-12 h-12 rounded-xl overflow-hidden shrink-0 bg-white p-1 border border-[#E2E8F0] shadow-xs flex items-center justify-center">
-                        <img
-                          src={tenant.logo_url || '/d3-logo.png'}
-                          alt={tenant.brand_name}
-                          className="w-full h-full object-contain"
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="font-heading font-bold text-base text-[#0D113E] truncate">
-                            {tenant.brand_name}
-                          </h3>
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                              tenant.is_active
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : 'bg-rose-50 text-rose-700'
-                            }`}
-                          >
-                            {tenant.is_active && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                            )}
-                            {tenant.is_active ? 'Active' : 'Suspended'}
-                          </span>
-                        </div>
-                        <div className="text-xs text-slate-500 font-mono-code truncate">
-                          /{tenant.slug} | {tenant.custom_domain || 'd3amanah.sg'}
-                        </div>
-                      </div>
-                    </div>
-                    <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-[#F4F6FB] text-[#0D113E] border border-[#E2E8F0] shrink-0">
-                      {tenant.plan_tier}
+                  <div className="flex items-baseline justify-between">
+                    <span className="font-heading font-extrabold text-2xl text-[#0D113E]">
+                      <AnimatedCounter value={kpis.webhookHealth} suffix="%" />
+                    </span>
+                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+                      Healthy
                     </span>
                   </div>
-
-                  <div className="grid grid-cols-3 gap-3 p-3 rounded-xl bg-[#F4F6FB] mb-3">
-                    <div>
-                      <div className="text-[11px] text-slate-500">Agency GMV</div>
-                      <div className="font-heading font-bold text-sm text-[#0D113E]">
-                        {formatCurrency(tenantGmv, tenant.currency)}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[11px] text-slate-500">Shares Sold</div>
-                      <div className="font-heading font-bold text-sm text-[#0D113E]">
-                        {tenantShares} / {tenantCap}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[11px] text-slate-500">Theme Palette</div>
-                      <div className="flex items-center gap-1.5 mt-1">
-                        <span
-                          className="w-4 h-4 rounded-full border border-slate-300"
-                          style={{ backgroundColor: tenant.primary_color }}
-                          title={tenant.primary_color}
-                        />
-                        <span
-                          className="w-4 h-4 rounded-full border border-slate-300"
-                          style={{ backgroundColor: tenant.accent_color }}
-                          title={tenant.accent_color}
-                        />
-                        <span className="text-[11px] font-semibold text-slate-700">
-                          {tenant.currency}
-                        </span>
-                      </div>
-                    </div>
+                  <div className="w-full h-1.5 rounded-full bg-[#F4F6FB] overflow-hidden mt-2">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-500"
+                      style={{ width: `${kpis.webhookHealth}%` }}
+                    />
                   </div>
-
-                  {/* Live Quota Utilization Bar */}
-                  <div className="mb-3">
-                    <div className="flex justify-between text-[11px] mb-1">
-                      <span className="text-slate-500 font-medium">Quota Utilization</span>
-                      <span className="font-mono-code font-bold text-[#0D113E]">{fillPct}%</span>
-                    </div>
-                    <div className="w-full h-1.5 rounded-full bg-[#F4F6FB] overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-all"
-                        style={{
-                          width: `${fillPct}%`,
-                          backgroundColor: tenant.primary_color,
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 mb-4">
-                    <div>
-                      <span className="text-slate-400">PayNow / UEN: </span>
-                      <span className="font-mono-code font-medium">{tenant.paynow_uen || 'Not set'}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400">WhatsApp: </span>
-                      <span className="font-medium">{tenant.whatsapp_number || 'Not set'}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#E2E8F0]">
-                  <button
-                    type="button"
-                    onClick={() => handleImpersonate(tenant.id)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0D113E] hover:bg-[#151B54] text-white text-xs font-semibold transition-colors"
-                  >
-                    <Eye className="w-3.5 h-3.5 text-[#F5C518]" />
-                    <span>Impersonate Workspace</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEdit(tenant)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#E2E8F0] hover:bg-[#F4F6FB] text-[#0D113E] text-xs font-semibold"
-                  >
-                    Edit Branding
-                  </button>
-                  <Link
-                    to={`/book/${tenant.slug}`}
-                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[#E2E8F0] hover:bg-[#F4F6FB] text-[#2563EB] text-xs font-semibold"
-                  >
-                    <Globe className="w-3.5 h-3.5" />
-                    <span>Storefront</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => toggleTenantActive(tenant.id)}
-                    className={`ml-auto inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-semibold ${
-                      tenant.is_active
-                        ? 'text-rose-600 hover:bg-rose-50'
-                        : 'text-emerald-600 hover:bg-emerald-50'
-                    }`}
-                  >
-                    {tenant.is_active ? (
-                      <>
-                        <PauseCircle className="w-3.5 h-3.5" />
-                        <span>Suspend</span>
-                      </>
-                    ) : (
-                      <>
-                        <PlayCircle className="w-3.5 h-3.5" />
-                        <span>Activate</span>
-                      </>
-                    )}
-                  </button>
                 </div>
               </div>
-            );
-          })}
-        </div>
+            </div>
+
+            {/* GHL-Style SaaS Breakdown Row: Stacked MRR by Plan + Customers by Plan Pie */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+              <div className="xl:col-span-7 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <div>
+                    <h2 className="font-heading font-bold text-base text-[#0D113E] flex items-center gap-2">
+                      <TrendingUp className="w-4 h-4 text-[#2563EB]" />
+                      <span>MRR Breakdown by Plan Tier (SGD)</span>
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Recurring subscription revenue segmented by Starter, Growth, and Enterprise
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3 text-[11px] font-semibold">
+                    {(['Starter', 'Growth', 'Enterprise'] as PlanTier[]).map((tier) => (
+                      <span key={tier} className="inline-flex items-center gap-1.5 text-slate-600">
+                        <span
+                          className="w-2.5 h-2.5 rounded-sm"
+                          style={{ backgroundColor: PLAN_COLORS[tier] }}
+                        />
+                        {tier}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="h-60 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={mrrByPlanData} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                      <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                      <YAxis tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#0D113E',
+                          border: 'none',
+                          borderRadius: '12px',
+                          color: '#FFFFFF',
+                          fontSize: '12px',
+                        }}
+                      />
+                      <Bar dataKey="Starter" stackId="mrr" fill={PLAN_COLORS.Starter} barSize={28} />
+                      <Bar dataKey="Growth" stackId="mrr" fill={PLAN_COLORS.Growth} barSize={28} />
+                      <Bar
+                        dataKey="Enterprise"
+                        stackId="mrr"
+                        fill={PLAN_COLORS.Enterprise}
+                        radius={[6, 6, 0, 0]}
+                        barSize={28}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              {/* Customers by Plan Donut Pie Chart */}
+              <div className="xl:col-span-5 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 flex flex-col justify-between">
+                <div className="mb-3 flex items-start justify-between gap-2">
+                  <div>
+                    <h2 className="font-heading font-bold text-base text-[#0D113E] flex items-center gap-2">
+                      <PieChartIcon className="w-4 h-4 text-[#E93A7D]" />
+                      <span>Customers by Plan</span>
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Sub-account distribution across SaaS tiers
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTab('sub_accounts')}
+                    className="text-xs font-bold text-[#2563EB] hover:underline shrink-0"
+                  >
+                    Manage All
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-3 flex-1">
+                  <div className="sm:col-span-6 h-52 relative">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={customersByPlanData}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={50}
+                          outerRadius={76}
+                          paddingAngle={4}
+                          strokeWidth={0}
+                        >
+                          {customersByPlanData.map((entry, idx) => (
+                            <Cell key={idx} fill={entry.color} />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: '#0D113E',
+                            border: 'none',
+                            borderRadius: '10px',
+                            color: '#FFFFFF',
+                            fontSize: '12px',
+                          }}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                      <span className="font-heading font-extrabold text-2xl text-[#0D113E]">
+                        {state.tenants.length}
+                      </span>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                        Agencies
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="sm:col-span-6 space-y-3">
+                    {customersByPlanData.map((item) => {
+                      const pct = Math.round((item.value / Math.max(1, state.tenants.length)) * 100);
+                      return (
+                        <div key={item.name} className="p-2.5 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0]">
+                          <div className="flex items-center justify-between text-xs mb-0.5">
+                            <span className="inline-flex items-center gap-1.5 font-bold text-[#0D113E]">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full"
+                                style={{ backgroundColor: item.color }}
+                              />
+                              {item.name}
+                            </span>
+                            <span className="font-mono-code font-bold text-[#0D113E]">
+                              {item.value} ({pct}%)
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            MRR: <strong>S${item.mrr}/mo</strong>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Quick Sub-Accounts Preview Table */}
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                  <h2 className="font-heading font-bold text-base text-[#0D113E]">
+                    Provisioned Sub-Accounts & SaaS Mode Status
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Click any sub-account to toggle features ON/OFF or switch pricing tiers in real time
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab('sub_accounts')}
+                  className="text-xs font-bold text-[#2563EB] hover:underline"
+                >
+                  Open Full Directory
+                </button>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E2E8F0] text-slate-500">
+                      <th className="pb-2.5 font-semibold">Agency Sub-Account</th>
+                      <th className="pb-2.5 font-semibold">Plan Tier</th>
+                      <th className="pb-2.5 font-semibold">MRR</th>
+                      <th className="pb-2.5 font-semibold">SaaS Features</th>
+                      <th className="pb-2.5 font-semibold">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E8F0]">
+                    {state.tenants.map((t) => {
+                      const enabledCount = Object.values(t.enabled_features || {}).filter(Boolean).length;
+                      return (
+                        <tr key={t.id} className="hover:bg-[#F8FAFC]">
+                          <td className="py-3 pr-3">
+                            <div className="font-bold text-[#0D113E]">{t.brand_name}</div>
+                            <div className="font-mono-code text-[11px] text-slate-500">
+                              /{t.slug} | {t.country} ({t.currency})
+                            </div>
+                          </td>
+                          <td className="py-3 pr-3">
+                            <span
+                              className="px-2.5 py-1 rounded-full text-[11px] font-bold"
+                              style={{
+                                backgroundColor:
+                                  t.plan_tier === 'Growth'
+                                    ? '#FEF9C3'
+                                    : t.plan_tier === 'Enterprise'
+                                    ? '#0D113E'
+                                    : '#EFF6FF',
+                                color:
+                                  t.plan_tier === 'Enterprise'
+                                    ? '#F5C518'
+                                    : t.plan_tier === 'Growth'
+                                    ? '#854D0E'
+                                    : '#1D4ED8',
+                              }}
+                            >
+                              {t.plan_tier}
+                            </span>
+                          </td>
+                          <td className="py-3 pr-3 font-mono-code font-bold text-[#0D113E]">
+                            S${t.monthly_fee_sgd}/mo
+                          </td>
+                          <td className="py-3 pr-3">
+                            <span className="font-semibold text-slate-700">
+                              {enabledCount} / {SAAS_FEATURE_CATALOG.length} Enabled
+                            </span>
+                          </td>
+                          <td className="py-3">
+                            <div className="flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setManageTenantId(t.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-[11px] font-bold"
+                              >
+                                <Sliders className="w-3 h-3" />
+                                <span>Manage SaaS Mode</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleImpersonate(t.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0D113E] text-white text-[11px] font-semibold"
+                              >
+                                <Eye className="w-3 h-3 text-[#F5C518]" />
+                                <span>Preview</span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================ */}
+        {/* TAB 2: SUB-ACCOUNTS & SAAS MODE FEATURE TOGGLES                  */}
+        {/* ================================================================ */}
+        {tab === 'sub_accounts' && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="relative flex-1 min-w-[220px] max-w-sm">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search sub-account, slug, or plan tier..."
+                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#E2E8F0] bg-white text-xs"
+                />
+              </div>
+              <span className="text-xs text-slate-500 font-medium">
+                Showing {filteredTenants.length} of {state.tenants.length} sub-accounts
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {filteredTenants.map((tenant) => {
+                const tenantOrders = state.orders.filter((o) => o.tenant_id === tenant.id);
+                const tenantGmv = tenantOrders.reduce((s, o) => s + o.total_amount, 0);
+                const tenantProgs = state.programmes.filter((p) => p.tenant_id === tenant.id);
+                const tenantShares = tenantProgs.reduce((s, p) => s + p.shares_sold, 0);
+                const tenantCap = tenantProgs.reduce((s, p) => s + p.quota_limit, 0);
+                const fillPct =
+                  tenantCap === 0 ? 0 : Math.min(100, Math.round((tenantShares / tenantCap) * 100));
+                const enabledCount = Object.values(tenant.enabled_features || {}).filter(Boolean).length;
+
+                return (
+                  <div
+                    key={tenant.id}
+                    className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card card-interactive p-5 flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-3 mb-4">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-12 h-12 rounded-xl overflow-hidden shrink-0 bg-white p-1 border border-[#E2E8F0] shadow-xs flex items-center justify-center">
+                            <img
+                              src={tenant.logo_url || '/d3-logo.png'}
+                              alt={tenant.brand_name}
+                              className="w-full h-full object-contain"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="font-heading font-bold text-base text-[#0D113E] truncate">
+                                {tenant.brand_name}
+                              </h3>
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                  tenant.is_active
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : 'bg-rose-50 text-rose-700'
+                                }`}
+                              >
+                                {tenant.is_active && (
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                )}
+                                {tenant.is_active ? 'Active' : 'Suspended'}
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-500 font-mono-code truncate">
+                              /{tenant.slug} | {tenant.custom_domain || 'd3amanah.com'}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-[#F4F6FB] text-[#0D113E] border border-[#E2E8F0]">
+                            {tenant.plan_tier}
+                          </span>
+                          <div className="font-mono-code text-[11px] font-bold text-emerald-700 mt-1">
+                            S${tenant.monthly_fee_sgd}/mo
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-3 p-3 rounded-xl bg-[#F4F6FB] mb-3">
+                        <div>
+                          <div className="text-[11px] text-slate-500">Agency GMV</div>
+                          <div className="font-heading font-bold text-sm text-[#0D113E]">
+                            {formatCurrency(tenantGmv, tenant.currency)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] text-slate-500">Shares Sold</div>
+                          <div className="font-heading font-bold text-sm text-[#0D113E]">
+                            {tenantShares} / {tenantCap}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] text-slate-500">SaaS Modules</div>
+                          <div className="font-heading font-bold text-sm text-[#2563EB]">
+                            {enabledCount} / {SAAS_FEATURE_CATALOG.length} ON
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mb-3">
+                        <div className="flex justify-between text-[11px] mb-1">
+                          <span className="text-slate-500 font-medium">Quota Utilization</span>
+                          <span className="font-mono-code font-bold text-[#0D113E]">{fillPct}%</span>
+                        </div>
+                        <div className="w-full h-1.5 rounded-full bg-[#F4F6FB] overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all"
+                            style={{ width: `${fillPct}%`, backgroundColor: tenant.primary_color }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#E2E8F0]">
+                      <button
+                        type="button"
+                        onClick={() => setManageTenantId(tenant.id)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold transition-colors"
+                      >
+                        <Sliders className="w-3.5 h-3.5" />
+                        <span>Manage SaaS Mode</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleImpersonate(tenant.id)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0D113E] hover:bg-[#151B54] text-white text-xs font-semibold transition-colors"
+                      >
+                        <Eye className="w-3.5 h-3.5 text-[#F5C518]" />
+                        <span>Impersonate</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEdit(tenant)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#E2E8F0] hover:bg-[#F4F6FB] text-[#0D113E] text-xs font-semibold"
+                      >
+                        Branding
+                      </button>
+                      <Link
+                        to={`/book/${tenant.slug}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-[#E2E8F0] hover:bg-[#F4F6FB] text-[#2563EB] text-xs font-semibold"
+                      >
+                        <Globe className="w-3.5 h-3.5" />
+                        <ExternalLink className="w-3 h-3" />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => toggleTenantActive(tenant.id)}
+                        className={`ml-auto inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold ${
+                          tenant.is_active
+                            ? 'text-rose-600 hover:bg-rose-50'
+                            : 'text-emerald-600 hover:bg-emerald-50'
+                        }`}
+                      >
+                        {tenant.is_active ? (
+                          <PauseCircle className="w-4 h-4" />
+                        ) : (
+                          <PlayCircle className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================ */}
+        {/* TAB 3: SAAS TIER CONFIGURATOR (DESIGNED TO DRIVE TIER 2 GROWTH)  */}
+        {/* ================================================================ */}
+        {tab === 'saas_configurator' && (
+          <div className="space-y-5">
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+              <h2 className="font-heading font-bold text-base text-[#0D113E]">
+                D3 Amanah SaaS Mode Tier Blueprint (Optimized for Tier 2 Conversion)
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Pre-configure all features once. When onboarding a new mosque or Islamic agency, select their tier and toggle any add-on modules ON or OFF instantly.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              {(
+                [
+                  {
+                    tier: 'Starter' as PlanTier,
+                    tagline: 'For small suraus & annual single-country drives',
+                    limit: 'Up to 250 shares / year',
+                    highlight: false,
+                  },
+                  {
+                    tier: 'Growth' as PlanTier,
+                    tagline: 'Complete Qurban & Aqiqah automation for SG/MY agencies',
+                    limit: 'Up to 1,500 shares / year',
+                    highlight: true,
+                  },
+                  {
+                    tier: 'Enterprise' as PlanTier,
+                    tagline: 'High-volume charities & custom website integrations',
+                    limit: 'Unlimited shares + Custom Domain',
+                    highlight: false,
+                  },
+                ]
+              ).map((plan) => {
+                const preset = TIER_FEATURE_PRESETS[plan.tier];
+                const tenantCount = state.tenants.filter((t) => t.plan_tier === plan.tier).length;
+                return (
+                  <div
+                    key={plan.tier}
+                    className={`rounded-2xl p-6 flex flex-col justify-between transition-all ${
+                      plan.highlight
+                        ? 'bg-[#0D113E] text-white shadow-2xl ring-2 ring-[#F5C518] scale-[1.01]'
+                        : 'bg-white border border-[#E2E8F0] text-[#0D113E] shadow-card'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <span className="font-heading font-extrabold text-xl">{plan.tier}</span>
+                        {plan.highlight ? (
+                          <span className="px-2.5 py-1 rounded-full bg-[#F5C518] text-[#0D113E] text-[10px] font-extrabold uppercase tracking-wider">
+                            Most Popular
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-0.5 rounded-full bg-[#F4F6FB] text-slate-600 text-[10px] font-bold">
+                            {tenantCount} Active
+                          </span>
+                        )}
+                      </div>
+                      <p className={`text-xs mb-4 ${plan.highlight ? 'text-white/75' : 'text-slate-500'}`}>
+                        {plan.tagline}
+                      </p>
+                      <div className="flex items-baseline gap-1 mb-1">
+                        <span className="font-heading font-extrabold text-3xl">
+                          S${TIER_PRICING_SGD[plan.tier]}
+                        </span>
+                        <span className={`text-xs ${plan.highlight ? 'text-white/60' : 'text-slate-400'}`}>
+                          / month
+                        </span>
+                      </div>
+                      <div
+                        className={`text-xs font-semibold mb-5 pb-4 border-b ${
+                          plan.highlight
+                            ? 'text-[#F5C518] border-white/15'
+                            : 'text-[#2563EB] border-[#E2E8F0]'
+                        }`}
+                      >
+                        {plan.limit}
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {SAAS_FEATURE_CATALOG.map((feat) => {
+                          const included = preset[feat.key];
+                          return (
+                            <div
+                              key={feat.key}
+                              className={`flex items-start gap-2 text-xs ${
+                                included
+                                  ? plan.highlight
+                                    ? 'text-white'
+                                    : 'text-[#0D113E]'
+                                  : plan.highlight
+                                  ? 'text-white/35 line-through'
+                                  : 'text-slate-400 line-through'
+                              }`}
+                            >
+                              {included ? (
+                                <Check
+                                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                                    plan.highlight ? 'text-[#F5C518]' : 'text-emerald-600'
+                                  }`}
+                                />
+                              ) : (
+                                <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-50" />
+                              )}
+                              <span className="font-medium">{feat.label}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForm((prev) => ({ ...prev, plan_tier: plan.tier }));
+                        setEditingTenant(null);
+                        setShowCreate(true);
+                      }}
+                      className={`mt-6 w-full py-2.5 rounded-xl text-xs font-bold transition-colors ${
+                        plan.highlight
+                          ? 'bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E]'
+                          : 'bg-[#F4F6FB] hover:bg-[#0D113E] text-[#0D113E] hover:text-white'
+                      }`}
+                    >
+                      Onboard Agency on {plan.tier}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* ================================================================== */}
+      {/* GHL-STYLE SUB-ACCOUNT SAAS MODE FEATURE TOGGLE DRAWER / MODAL      */}
+      {/* ================================================================== */}
+      {managedTenant && (
+        <div className="fixed inset-0 z-50 bg-[#0D113E]/60 flex justify-end">
+          <div className="bg-white w-full max-w-xl h-full overflow-y-auto shadow-2xl flex flex-col">
+            <div className="px-6 py-5 bg-[#0D113E] text-white flex items-center justify-between gap-3 sticky top-0 z-10">
+              <div className="min-w-0">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#F5C518]">
+                  Sub-Account SaaS Mode Control
+                </div>
+                <h3 className="font-heading font-bold text-lg truncate">
+                  {managedTenant.brand_name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManageTenantId(null)}
+                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white"
+                aria-label="Close SaaS control panel"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-6 flex-1">
+              {/* Plan Tier Selector with 1-Click Preset Application */}
+              <div className="p-4 rounded-2xl bg-[#F4F6FB] border border-[#E2E8F0] space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#0D113E]">
+                    Active Subscription Tier
+                  </span>
+                  <span className="font-mono-code text-xs font-bold text-emerald-700">
+                    S${managedTenant.monthly_fee_sgd} / month
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['Starter', 'Growth', 'Enterprise'] as PlanTier[]).map((tier) => (
+                    <button
+                      key={tier}
+                      type="button"
+                      onClick={() => applyTierPresetToTenant(managedTenant.id, tier)}
+                      className={`py-2.5 px-2 rounded-xl text-xs font-bold border transition-all ${
+                        managedTenant.plan_tier === tier
+                          ? 'bg-[#0D113E] text-[#F5C518] border-[#0D113E] shadow-sm'
+                          : 'bg-white text-slate-700 border-[#E2E8F0] hover:border-[#0D113E]'
+                      }`}
+                    >
+                      <div>{tier}</div>
+                      <div className="text-[10px] opacity-80">S${TIER_PRICING_SGD[tier]}/mo</div>
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Selecting a tier automatically applies its default feature preset. You can also override individual modules below.
+                </p>
+              </div>
+
+              {/* Live Feature Toggle Switches (GHL SaaS Mode) */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-heading font-bold text-sm text-[#0D113E]">
+                    Module Feature Toggles (Live Access Control)
+                  </h4>
+                  <span className="text-[11px] font-semibold text-[#2563EB]">
+                    {Object.values(managedTenant.enabled_features).filter(Boolean).length} /{' '}
+                    {SAAS_FEATURE_CATALOG.length} Enabled
+                  </span>
+                </div>
+
+                <div className="divide-y divide-[#E2E8F0] rounded-2xl border border-[#E2E8F0] overflow-hidden">
+                  {SAAS_FEATURE_CATALOG.map((feat) => {
+                    const isOn = Boolean(managedTenant.enabled_features[feat.key]);
+                    return (
+                      <div
+                        key={feat.key}
+                        className="p-3.5 bg-white flex items-center justify-between gap-3 hover:bg-[#F8FAFC]"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-bold text-[#0D113E]">{feat.label}</span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F4F6FB] text-slate-500">
+                              {feat.minTier}+
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5">{feat.description}</p>
+                        </div>
+
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={isOn}
+                          aria-label={`Toggle ${feat.label}`}
+                          onClick={() => toggleTenantFeature(managedTenant.id, feat.key)}
+                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
+                            isOn ? 'bg-emerald-500' : 'bg-slate-300'
+                          }`}
+                        >
+                          <span
+                            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${
+                              isOn ? 'translate-x-5' : 'translate-x-0'
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 border-t border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-3 sticky bottom-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const id = managedTenant.id;
+                  setManageTenantId(null);
+                  handleImpersonate(id);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0D113E] text-white text-xs font-bold"
+              >
+                <Eye className="w-4 h-4 text-[#F5C518]" />
+                <span>Preview Client Workspace</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setManageTenantId(null)}
+                className="px-5 py-2.5 rounded-xl bg-[#F5C518] text-[#0D113E] text-xs font-bold"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Create / Edit White-Label Tenant Modal */}
       {showCreate && (
@@ -711,9 +1135,9 @@ export const SuperAdminPage: React.FC = () => {
                     onChange={(e) => setForm({ ...form, plan_tier: e.target.value as PlanTier })}
                     className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm bg-white"
                   >
-                    <option value="Starter">Starter</option>
-                    <option value="Growth">Growth</option>
-                    <option value="Enterprise">Enterprise</option>
+                    <option value="Starter">Starter (S$149/mo)</option>
+                    <option value="Growth">Growth (S$349/mo)</option>
+                    <option value="Enterprise">Enterprise (S$699/mo)</option>
                   </select>
                 </div>
               </div>

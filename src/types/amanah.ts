@@ -35,6 +35,18 @@ export type LivestockStatus =
 
 export type HealthStatus = 'healthy' | 'monitoring' | 'needs_vet' | 'cleared';
 
+export interface TenantFeatures {
+  public_storefront: boolean;
+  share_pooling_1_7: boolean;
+  installment_plans: boolean;
+  sg_cold_chain: boolean;
+  farm_partner_pwa: boolean;
+  qr_certificates: boolean;
+  hmac_webhooks: boolean;
+  whatsapp_automation: boolean;
+  custom_domain_whitelabel: boolean;
+}
+
 export interface Tenant {
   id: string;
   slug: string;
@@ -48,6 +60,8 @@ export interface Tenant {
   whatsapp_number: string;
   custom_domain: string;
   plan_tier: PlanTier;
+  monthly_fee_sgd: number;
+  enabled_features: TenantFeatures;
   is_active: boolean;
   created_at: string;
 }

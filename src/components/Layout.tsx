@@ -85,17 +85,32 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
     navigate('/login', { replace: true });
   };
 
+  const features = activeTenant?.enabled_features;
+  const featureAllowed = (flag?: keyof NonNullable<typeof features>) => {
+    if (!flag || !features) return true;
+    if (isSuperAdmin && !isImpersonating) return true;
+    return Boolean(features[flag]);
+  };
+
   const navItems = [
     ...(isSuperAdmin
       ? [{ to: '/super-admin', label: 'SaaS Agencies', icon: Building2 }]
       : []),
     { to: '/admin', label: 'Executive Dashboard', icon: LayoutDashboard, end: true },
-    { to: '/admin/quotas', label: 'Quotas & 1/7 Pooling', icon: Layers },
+    ...(featureAllowed('share_pooling_1_7')
+      ? [{ to: '/admin/quotas', label: 'Quotas & 1/7 Pooling', icon: Layers }]
+      : []),
     { to: '/admin/orders', label: 'Orders Ledger', icon: ShoppingBag },
     { to: '/admin/payments', label: 'Payments & Instalments', icon: CreditCard },
-    { to: '/admin/deliveries', label: 'SG Cold-Chain Dispatch', icon: Truck },
-    { to: '/admin/certificates', label: 'QR Certificates', icon: Award },
-    { to: '/admin/integrations', label: 'Webhooks & Sync', icon: Webhook },
+    ...(featureAllowed('sg_cold_chain')
+      ? [{ to: '/admin/deliveries', label: 'SG Cold-Chain Dispatch', icon: Truck }]
+      : []),
+    ...(featureAllowed('qr_certificates')
+      ? [{ to: '/admin/certificates', label: 'QR Certificates', icon: Award }]
+      : []),
+    ...(featureAllowed('hmac_webhooks')
+      ? [{ to: '/admin/integrations', label: 'Webhooks & Sync', icon: Webhook }]
+      : []),
     { to: '/admin/settings', label: 'Branding & Team', icon: Settings },
   ];
 
@@ -192,18 +207,20 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
         })}
 
         <div className="pt-3 mt-3 border-t border-white/10 space-y-0.5">
-          <Link
-            to="/farm"
-            onClick={() => setMobileOpen(false)}
-            title={isCompact ? 'Farm Partner PWA' : undefined}
-            className={`flex items-center rounded-xl text-[13px] font-medium text-white/80 hover:text-white hover:bg-white/10 ${
-              isCompact ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2'
-            }`}
-          >
-            <Smartphone className="w-4 h-4 shrink-0 text-[#F5C518]" />
-            {!isCompact && <span className="truncate">Farm Partner PWA</span>}
-          </Link>
-          {activeTenant && (
+          {featureAllowed('farm_partner_pwa') && (
+            <Link
+              to="/farm"
+              onClick={() => setMobileOpen(false)}
+              title={isCompact ? 'Farm Partner PWA' : undefined}
+              className={`flex items-center rounded-xl text-[13px] font-medium text-white/80 hover:text-white hover:bg-white/10 ${
+                isCompact ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2'
+              }`}
+            >
+              <Smartphone className="w-4 h-4 shrink-0 text-[#F5C518]" />
+              {!isCompact && <span className="truncate">Farm Partner PWA</span>}
+            </Link>
+          )}
+          {activeTenant && featureAllowed('public_storefront') && (
             <Link
               to={`/book/${activeTenant.slug}`}
               onClick={() => setMobileOpen(false)}

@@ -5,10 +5,116 @@ import type {
   InstallmentItem,
   InstallmentPlan,
   Order,
+  PlanTier,
   Programme,
   SharePool,
+  TenantFeatures,
 } from '../types/amanah';
 import { verifyWebhookSignature } from './security';
+
+export const TIER_PRICING_SGD: Record<PlanTier, number> = {
+  Starter: 149,
+  Growth: 349,
+  Enterprise: 699,
+};
+
+export const TIER_FEATURE_PRESETS: Record<PlanTier, TenantFeatures> = {
+  Starter: {
+    public_storefront: true,
+    share_pooling_1_7: false,
+    installment_plans: false,
+    sg_cold_chain: false,
+    farm_partner_pwa: false,
+    qr_certificates: true,
+    hmac_webhooks: false,
+    whatsapp_automation: false,
+    custom_domain_whitelabel: false,
+  },
+  Growth: {
+    public_storefront: true,
+    share_pooling_1_7: true,
+    installment_plans: true,
+    sg_cold_chain: true,
+    farm_partner_pwa: true,
+    qr_certificates: true,
+    hmac_webhooks: false,
+    whatsapp_automation: true,
+    custom_domain_whitelabel: false,
+  },
+  Enterprise: {
+    public_storefront: true,
+    share_pooling_1_7: true,
+    installment_plans: true,
+    sg_cold_chain: true,
+    farm_partner_pwa: true,
+    qr_certificates: true,
+    hmac_webhooks: true,
+    whatsapp_automation: true,
+    custom_domain_whitelabel: true,
+  },
+};
+
+export const SAAS_FEATURE_CATALOG: {
+  key: keyof TenantFeatures;
+  label: string;
+  description: string;
+  minTier: PlanTier;
+}[] = [
+  {
+    key: 'public_storefront',
+    label: 'White-Label Booking Storefront',
+    description: 'Branded mobile booking link (/book/:slug) with live quotas & PayNow UEN',
+    minTier: 'Starter',
+  },
+  {
+    key: 'qr_certificates',
+    label: 'Instant QR Digital Certificates',
+    description: 'Agency-branded PDF certificates with scannable /verify public authenticity page',
+    minTier: 'Starter',
+  },
+  {
+    key: 'share_pooling_1_7',
+    label: '1/7 Cattle Share Pooling Engine',
+    description: 'Automatic 7-slot cow batching, zero overselling & printable 7-name slaughter sheets',
+    minTier: 'Growth',
+  },
+  {
+    key: 'installment_plans',
+    label: '2/3-Part Instalment Ledger',
+    description: 'Flexible monthly schedules, upfront discount pricing & overdue payment nudges',
+    minTier: 'Growth',
+  },
+  {
+    key: 'sg_cold_chain',
+    label: 'SG Cold-Chain 5-Zone Dispatch',
+    description: 'North/South/East/West/Central chiller van routing, carcass portions & POD logs',
+    minTier: 'Growth',
+  },
+  {
+    key: 'farm_partner_pwa',
+    label: 'Installable Farm Partner PWA',
+    description: 'Mobile field app for overseas farms: weights, health, photos, RFID & batch slaughter',
+    minTier: 'Growth',
+  },
+  {
+    key: 'whatsapp_automation',
+    label: 'WhatsApp Milestone Automation',
+    description: 'Automated WhatsApp Business alerts for payment, slaughter & certificate delivery',
+    minTier: 'Growth',
+  },
+  {
+    key: 'hmac_webhooks',
+    label: 'HMAC-SHA256 Website Sync & API',
+    description: 'Self-serve inbound webhook sync for WooCommerce, Shopify & custom websites',
+    minTier: 'Enterprise',
+  },
+  {
+    key: 'custom_domain_whitelabel',
+    label: 'Custom Domain & Full White-Label',
+    description: 'Run portal & storefront on client custom domain (e.g. qurban.agency.sg)',
+    minTier: 'Enterprise',
+  },
+];
 
 export function formatCurrency(amount: number, currency: Currency = 'SGD'): string {
   const prefix = currency === 'MYR' ? 'RM ' : 'S$';

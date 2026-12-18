@@ -323,4 +323,53 @@ describe('D3 Amanah Automated Quality, Security & Domain Suite', () => {
     expect(headerKeys).toContain('X-Frame-Options');
     expect(headerKeys).toContain('X-Content-Type-Options');
   });
+
+  it('11. Supports GHL-style SaaS Mode feature toggles and 1-click tier preset switching per sub-account', () => {
+    const SaasHarness = () => {
+      const ctx = useAmanah();
+      const myTenant = ctx.state.tenants.find((t) => t.id === 'tenant-my-002')!;
+      return (
+        <div>
+          <div data-testid="tier">{myTenant.plan_tier}</div>
+          <div data-testid="mrr">{myTenant.monthly_fee_sgd}</div>
+          <div data-testid="webhooks">{String(myTenant.enabled_features.hmac_webhooks)}</div>
+          <button onClick={() => ctx.toggleTenantFeature('tenant-my-002', 'hmac_webhooks')}>
+            Toggle Webhooks
+          </button>
+          <button onClick={() => ctx.applyTierPresetToTenant('tenant-my-002', 'Enterprise')}>
+            Upgrade Enterprise
+          </button>
+          <button onClick={() => ctx.applyTierPresetToTenant('tenant-my-002', 'Starter')}>
+            Downgrade Starter
+          </button>
+        </div>
+      );
+    };
+
+    render(
+      <AmanahProvider>
+        <SaasHarness />
+      </AmanahProvider>
+    );
+
+    expect(screen.getByTestId('tier').textContent).toBe('Growth');
+    expect(screen.getByTestId('mrr').textContent).toBe('349');
+    expect(screen.getByTestId('webhooks').textContent).toBe('false');
+
+    // Toggle individual feature ON
+    fireEvent.click(screen.getByText('Toggle Webhooks'));
+    expect(screen.getByTestId('webhooks').textContent).toBe('true');
+
+    // Apply Enterprise tier preset
+    fireEvent.click(screen.getByText('Upgrade Enterprise'));
+    expect(screen.getByTestId('tier').textContent).toBe('Enterprise');
+    expect(screen.getByTestId('mrr').textContent).toBe('699');
+    expect(screen.getByTestId('webhooks').textContent).toBe('true');
+
+    // Apply Starter tier preset
+    fireEvent.click(screen.getByText('Downgrade Starter'));
+    expect(screen.getByTestId('tier').textContent).toBe('Starter');
+    expect(screen.getByTestId('mrr').textContent).toBe('149');
+    expect(screen.getByTestId('webhooks').textContent).toBe('false');
+  });
 });

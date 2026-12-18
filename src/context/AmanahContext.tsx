@@ -7,6 +7,8 @@ import {
 } from '../lib/supabaseSync';
 import { isSupabaseConfigured } from '../lib/supabaseClient';
 import {
+  TIER_FEATURE_PRESETS,
+  TIER_PRICING_SGD,
   buildInstallmentSchedule,
   calculateOrderTotal,
   detectParticipantConflict,
@@ -44,6 +46,7 @@ import type {
   Profile,
   Programme,
   Tenant,
+  TenantFeatures,
   UserRole,
 } from '../types/amanah';
 
@@ -115,6 +118,8 @@ interface AmanahContextValue {
   createTenant: (input: CreateTenantInput) => Tenant;
   updateTenant: (tenantId: string, patch: Partial<Tenant>) => void;
   toggleTenantActive: (tenantId: string) => void;
+  toggleTenantFeature: (tenantId: string, feature: keyof TenantFeatures) => void;
+  applyTierPresetToTenant: (tenantId: string, tier: PlanTier) => void;
 
   // Team management
   createTeamMember: (input: CreateTeamMemberInput) => Promise<{ ok: boolean; error?: string }>;
@@ -162,19 +167,39 @@ interface AmanahContextValue {
 
 const AmanahContext = createContext<AmanahContextValue | null>(null);
 
+function hydrateTenants(rawState: AmanahState): AmanahState {
+  return {
+    ...rawState,
+    tenants: rawState.tenants.map((t) => {
+      const preset = TIER_FEATURE_PRESETS[t.plan_tier] || TIER_FEATURE_PRESETS.Growth;
+      return {
+        ...t,
+        monthly_fee_sgd:
+          typeof t.monthly_fee_sgd === 'number'
+            ? t.monthly_fee_sgd
+            : TIER_PRICING_SGD[t.plan_tier] || 349,
+        enabled_features: {
+          ...preset,
+          ...(t.enabled_features || {}),
+        },
+      };
+    }),
+  };
+}
+
 function loadInitialState(): AmanahState {
   try {
     const raw = localStorage.getItem(STATE_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as AmanahState;
       if (parsed && Array.isArray(parsed.tenants) && parsed.tenants.length > 0) {
-        return parsed;
+        return hydrateTenants(parsed);
       }
     }
   } catch {
     // Fallback to seed state
   }
-  return SEED_STATE;
+  return hydrateTenants(SEED_STATE);
 }
 
 function loadInitialSession(): AuthSession | null {
@@ -215,7 +240,7 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (cancelled) return;
       setCloudStatus(status);
       if (remoteState) {
-        setState(remoteState);
+        setState(hydrateTenants(remoteState));
       } else if (status === 'synced') {
         // Seed initial snapshot into fresh Supabase table
         pushCloudState(state).then((nextStatus) => {
@@ -433,6 +458,8 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const tenant: Tenant = {
       ...input,
       id: `tenant-${input.country.toLowerCase()}-${Date.now()}`,
+      monthly_fee_sgd: TIER_PRICING_SGD[input.plan_tier] || 349,
+      enabled_features: { ...TIER_FEATURE_PRESETS[input.plan_tier] },
       is_active: true,
       created_at: new Date().toISOString(),
     };
@@ -449,6 +476,64 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ),
     }));
     return tenant;
+  };
+
+  const toggleTenantFeature = (tenantId: string, feature: keyof TenantFeatures) => {
+    setState((prev) => {
+      const target = prev.tenants.find((t) => t.id === tenantId);
+      if (!target) return prev;
+      const nextVal = !target.enabled_features[feature];
+      return {
+        ...prev,
+        tenants: prev.tenants.map((t) =>
+          t.id === tenantId
+            ? {
+                ...t,
+                enabled_features: {
+                  ...t.enabled_features,
+                  [feature]: nextVal,
+                },
+              }
+            : t
+        ),
+        auditLogs: appendAudit(
+          prev,
+          'SAAS_FEATURE_TOGGLED',
+          'tenant',
+          tenantId,
+          `Toggled ${feature} to ${nextVal ? 'ENABLED' : 'DISABLED'} for ${target.brand_name}`,
+          tenantId
+        ),
+      };
+    });
+  };
+
+  const applyTierPresetToTenant = (tenantId: string, tier: PlanTier) => {
+    setState((prev) => {
+      const target = prev.tenants.find((t) => t.id === tenantId);
+      if (!target) return prev;
+      return {
+        ...prev,
+        tenants: prev.tenants.map((t) =>
+          t.id === tenantId
+            ? {
+                ...t,
+                plan_tier: tier,
+                monthly_fee_sgd: TIER_PRICING_SGD[tier],
+                enabled_features: { ...TIER_FEATURE_PRESETS[tier] },
+              }
+            : t
+        ),
+        auditLogs: appendAudit(
+          prev,
+          'SAAS_TIER_APPLIED',
+          'tenant',
+          tenantId,
+          `Applied ${tier} SaaS tier preset (S$${TIER_PRICING_SGD[tier]}/mo) to ${target.brand_name}`,
+          tenantId
+        ),
+      };
+    });
   };
 
   const updateTenant = (tenantId: string, patch: Partial<Tenant>) => {
@@ -1191,6 +1276,8 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         createTenant,
         updateTenant,
         toggleTenantActive,
+        toggleTenantFeature,
+        applyTierPresetToTenant,
         createTeamMember,
         createProgramme,
         updateProgrammeQuota,
