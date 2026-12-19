@@ -126,6 +126,11 @@ interface AmanahContextValue {
 
   // Team management
   createTeamMember: (input: CreateTeamMemberInput) => Promise<{ ok: boolean; error?: string }>;
+  updateTeamMember: (
+    profileId: string,
+    patch: { full_name?: string; role?: UserRole; email?: string }
+  ) => { ok: boolean; error?: string };
+  deleteTeamMember: (profileId: string) => { ok: boolean; error?: string };
 
   // Programmes & Quotas
   createProgramme: (input: Omit<Programme, 'id' | 'shares_sold'>) => Programme;
@@ -134,6 +139,15 @@ interface AmanahContextValue {
   // Orders & Payments
   createOrder: (input: CreateOrderInput) => { ok: boolean; error?: string; order?: Order; exceptionRaised?: boolean };
   updateOrderStatus: (orderId: string, newStatus: OrderStatus) => void;
+  updateOrderParticipant: (
+    orderId: string,
+    patch: {
+      participant_name: string;
+      email: string;
+      phone: string;
+      beneficiary_names?: string[];
+    }
+  ) => void;
   verifyPayment: (paymentId: string) => void;
   recordInstallmentPayment: (paymentId: string, installmentId: string, paynowRef?: string) => void;
 
@@ -1253,6 +1267,125 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return pass;
   };
 
+  const updateTeamMember = (
+    profileId: string,
+    patch: { full_name?: string; role?: UserRole; email?: string }
+  ): { ok: boolean; error?: string } => {
+    const existing = state.profiles.find((p) => p.id === profileId);
+    if (!existing) return { ok: false, error: 'Team member not found.' };
+    if (patch.email) {
+      const dup = state.profiles.find(
+        (p) => p.id !== profileId && p.email.toLowerCase() === patch.email!.trim().toLowerCase()
+      );
+      if (dup) return { ok: false, error: 'Another staff account already uses that email.' };
+    }
+    setState((prev) => ({
+      ...prev,
+      profiles: prev.profiles.map((p) =>
+        p.id === profileId
+          ? {
+              ...p,
+              full_name: patch.full_name !== undefined ? patch.full_name.trim() : p.full_name,
+              role: patch.role ?? p.role,
+              email: patch.email !== undefined ? patch.email.trim().toLowerCase() : p.email,
+            }
+          : p
+      ),
+      auditLogs: appendAudit(
+        prev,
+        'TEAM_MEMBER_UPDATED',
+        'profile',
+        profileId,
+        `Updated staff member ${patch.full_name || existing.full_name} (${patch.role || existing.role})`,
+        existing.tenant_id
+      ),
+    }));
+    return { ok: true };
+  };
+
+  const deleteTeamMember = (profileId: string): { ok: boolean; error?: string } => {
+    const existing = state.profiles.find((p) => p.id === profileId);
+    if (!existing) return { ok: false, error: 'Team member not found.' };
+    if (session?.userId === profileId) {
+      return { ok: false, error: 'You cannot delete the currently signed-in account.' };
+    }
+    setState((prev) => ({
+      ...prev,
+      profiles: prev.profiles.filter((p) => p.id !== profileId),
+      auditLogs: appendAudit(
+        prev,
+        'TEAM_MEMBER_DELETED',
+        'profile',
+        profileId,
+        `Removed staff account ${existing.full_name} (${existing.email})`,
+        existing.tenant_id
+      ),
+    }));
+    return { ok: true };
+  };
+
+  const updateOrderParticipant = (
+    orderId: string,
+    patch: {
+      participant_name: string;
+      email: string;
+      phone: string;
+      beneficiary_names?: string[];
+    }
+  ) => {
+    setState((prev) => {
+      const target = prev.orders.find((o) => o.id === orderId);
+      if (!target) return prev;
+      const nextName = patch.participant_name.trim() || target.participant_name;
+      const nextEmail = patch.email.trim() || target.email;
+      const nextPhone = patch.phone.trim() || target.phone;
+      const nextBeneficiaries =
+        patch.beneficiary_names && patch.beneficiary_names.length > 0
+          ? patch.beneficiary_names
+          : target.beneficiary_names;
+
+      return {
+        ...prev,
+        orders: prev.orders.map((o) =>
+          o.id === orderId
+            ? {
+                ...o,
+                participant_name: nextName,
+                email: nextEmail,
+                phone: nextPhone,
+                beneficiary_names: nextBeneficiaries,
+              }
+            : o
+        ),
+        payments: prev.payments.map((p) =>
+          p.order_ref === target.order_ref ? { ...p, participant_name: nextName } : p
+        ),
+        deliveries: prev.deliveries.map((d) =>
+          d.order_ref === target.order_ref
+            ? { ...d, participant_name: nextName, phone: nextPhone }
+            : d
+        ),
+        certificates: prev.certificates.map((c) =>
+          c.order_ref === target.order_ref
+            ? {
+                ...c,
+                participant_name: nextName,
+                beneficiary_name: nextBeneficiaries.join(', '),
+              }
+            : c
+        ),
+        auditLogs: appendAudit(
+          prev,
+          'PARTICIPANT_UPDATED',
+          'order',
+          target.order_ref,
+          `Updated participant details on ${target.order_ref} to ${nextName} (${nextEmail} / ${nextPhone})`,
+          target.tenant_id
+        ),
+      };
+    });
+  };
+
   const runWebhookTest = async (params: {
     tenantId: string;
     rawBody: string;
@@ -1378,10 +1511,13 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         toggleTenantFeature,
         applyTierPresetToTenant,
         createTeamMember,
+        updateTeamMember,
+        deleteTeamMember,
         createProgramme,
         updateProgrammeQuota,
         createOrder,
         updateOrderStatus,
+        updateOrderParticipant,
         verifyPayment,
         recordInstallmentPayment,
         resolveException,

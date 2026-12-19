@@ -1,12 +1,26 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Palette, Shield, UserPlus } from 'lucide-react';
+import { CheckCircle2, Palette, Pencil, Shield, Trash2, UserPlus, X } from 'lucide-react';
 import { AdminLayout } from '../components/Layout';
 import { useAmanah } from '../context/AmanahContext';
 import type { Currency, UserRole } from '../types/amanah';
 
 export const SettingsPage: React.FC = () => {
-  const { state, activeTenant, updateTenant, createTeamMember } = useAmanah();
+  const {
+    state,
+    session,
+    activeTenant,
+    updateTenant,
+    createTeamMember,
+    updateTeamMember,
+    deleteTeamMember,
+  } = useAmanah();
   const tenantId = activeTenant?.id || 'tenant-sg-001';
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+  const [editMemberDraft, setEditMemberDraft] = useState<{
+    full_name: string;
+    email: string;
+    role: UserRole;
+  }>({ full_name: '', email: '', role: 'agency_admin' });
 
   const [brandForm, setBrandForm] = useState({
     brand_name: activeTenant?.brand_name || '',
@@ -242,20 +256,153 @@ export const SettingsPage: React.FC = () => {
           </form>
 
           <div className="pt-3 border-t border-[#E2E8F0] space-y-2">
-            {teamMembers.map((m) => (
-              <div
-                key={m.id}
-                className="flex items-center justify-between p-2.5 rounded-xl bg-[#F4F6FB] text-xs"
-              >
-                <div>
-                  <div className="font-bold text-[#0D113E]">{m.full_name}</div>
-                  <div className="text-slate-500">{m.email}</div>
+            {teamMembers.map((m) => {
+              const isEditing = editingMemberId === m.id;
+              const isSelf = session?.userId === m.id;
+              return (
+                <div
+                  key={m.id}
+                  className="p-3 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0]/70 text-xs"
+                >
+                  {isEditing ? (
+                    <div className="space-y-2">
+                      <div className="grid sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={editMemberDraft.full_name}
+                          onChange={(e) =>
+                            setEditMemberDraft({ ...editMemberDraft, full_name: e.target.value })
+                          }
+                          className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-xs font-semibold"
+                          placeholder="Full Name"
+                        />
+                        <input
+                          type="email"
+                          value={editMemberDraft.email}
+                          onChange={(e) =>
+                            setEditMemberDraft({ ...editMemberDraft, email: e.target.value })
+                          }
+                          className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-xs"
+                          placeholder="Work Email"
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <select
+                          value={editMemberDraft.role}
+                          onChange={(e) =>
+                            setEditMemberDraft({
+                              ...editMemberDraft,
+                              role: e.target.value as UserRole,
+                            })
+                          }
+                          className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-xs font-semibold"
+                        >
+                          <option value="agency_admin">Agency Admin</option>
+                          <option value="finance_staff">Finance Staff</option>
+                          <option value="farm_partner">Farm Partner (PWA)</option>
+                          <option value="driver">Cold-Chain Driver</option>
+                        </select>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingMemberId(null)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-white text-slate-600 font-semibold"
+                          >
+                            <X className="w-3 h-3" />
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const res = updateTeamMember(m.id, editMemberDraft);
+                              if (!res.ok) {
+                                setMemberStatus({ ok: false, msg: res.error || 'Update failed.' });
+                              } else {
+                                setMemberStatus({
+                                  ok: true,
+                                  msg: `Updated ${editMemberDraft.full_name} (${editMemberDraft.role.replace(/_/g, ' ')}).`,
+                                });
+                                setEditingMemberId(null);
+                              }
+                            }}
+                            className="px-3 py-1 rounded-lg bg-[#0D113E] text-[#F5C518] font-bold"
+                          >
+                            Save
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-[#0D113E]">
+                          {m.full_name}{' '}
+                          {isSelf && (
+                            <span className="ml-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                              YOU
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-slate-500">{m.email}</div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          aria-label={`Role for ${m.full_name}`}
+                          value={m.role}
+                          onChange={(e) => {
+                            const nextRole = e.target.value as UserRole;
+                            const res = updateTeamMember(m.id, { role: nextRole });
+                            if (res.ok) {
+                              setMemberStatus({
+                                ok: true,
+                                msg: `Updated role for ${m.full_name} to ${nextRole.replace(/_/g, ' ')}.`,
+                              });
+                            }
+                          }}
+                          className="px-2 py-1 rounded-lg bg-white border border-[#E2E8F0] text-[11px] font-bold uppercase text-[#0D113E]"
+                        >
+                          <option value="agency_admin">Agency Admin</option>
+                          <option value="finance_staff">Finance Staff</option>
+                          <option value="farm_partner">Farm Partner</option>
+                          <option value="driver">Driver</option>
+                        </select>
+                        <button
+                          type="button"
+                          title="Edit Staff Details"
+                          onClick={() => {
+                            setEditingMemberId(m.id);
+                            setEditMemberDraft({
+                              full_name: m.full_name,
+                              email: m.email,
+                              role: m.role,
+                            });
+                          }}
+                          className="p-1.5 rounded-lg bg-white border border-[#E2E8F0] text-slate-600 hover:text-[#0D113E] hover:bg-slate-50"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isSelf}
+                          title={isSelf ? 'Cannot delete active session' : 'Delete Staff Account'}
+                          onClick={() => {
+                            const res = deleteTeamMember(m.id);
+                            if (!res.ok) {
+                              setMemberStatus({ ok: false, msg: res.error || 'Could not remove staff.' });
+                            } else {
+                              setMemberStatus({ ok: true, msg: `Removed ${m.full_name} from team.` });
+                            }
+                          }}
+                          className="p-1.5 rounded-lg bg-white border border-[#E2E8F0] text-rose-600 hover:bg-rose-50 disabled:opacity-35 disabled:cursor-not-allowed"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-bold uppercase text-[#0D113E]">
-                  {m.role.replace(/_/g, ' ')}
-                </span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>

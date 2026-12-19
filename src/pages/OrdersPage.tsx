@@ -5,6 +5,7 @@ import {
   Clock,
   Copy,
   Download,
+  Pencil,
   Plus,
   Search,
   ShoppingBag,
@@ -40,8 +41,15 @@ const ALL_STATUSES: OrderStatus[] = [
 ];
 
 export const OrdersPage: React.FC = () => {
-  const { state, activeTenant, createOrder, updateOrderStatus, resolveException, importPastDonors } =
-    useAmanah();
+  const {
+    state,
+    activeTenant,
+    createOrder,
+    updateOrderStatus,
+    updateOrderParticipant,
+    resolveException,
+    importPastDonors,
+  } = useAmanah();
   const tenantId = activeTenant?.id || 'tenant-sg-001';
   const currency = activeTenant?.currency || 'SGD';
 
@@ -51,6 +59,14 @@ export const OrdersPage: React.FC = () => {
   const [formError, setFormError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [editingOrder, setEditingOrder] = useState<{
+    orderId: string;
+    orderRef: string;
+    participant_name: string;
+    email: string;
+    phone: string;
+    beneficiariesCsv: string;
+  } | null>(null);
 
   const tenantProgrammes = useMemo(
     () => state.programmes.filter((p) => p.tenant_id === tenantId && p.is_active),
@@ -545,7 +561,26 @@ export const OrdersPage: React.FC = () => {
                         </span>
                       </td>
                       <td className="py-3.5 pr-3">
-                        <div className="font-semibold text-[#0D113E]">{ord.participant_name}</div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-[#0D113E]">{ord.participant_name}</span>
+                          <button
+                            type="button"
+                            title={`Edit participant on ${ord.order_ref}`}
+                            onClick={() =>
+                              setEditingOrder({
+                                orderId: ord.id,
+                                orderRef: ord.order_ref,
+                                participant_name: ord.participant_name,
+                                email: ord.email,
+                                phone: ord.phone,
+                                beneficiariesCsv: ord.beneficiary_names.join(', '),
+                              })
+                            }
+                            className="p-1 rounded-md text-slate-400 hover:text-[#0D113E] hover:bg-slate-100"
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                        </div>
                         <div className="text-[11px] text-slate-500">
                           {ord.email} | {ord.phone}
                         </div>
@@ -634,14 +669,40 @@ export const OrdersPage: React.FC = () => {
                         {p.orderRefs.join(', ')}
                       </td>
                       <td className="py-3">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyPrefillLink(p)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F4F6FB] hover:bg-[#0D113E] text-[#0D113E] hover:text-white text-[11px] font-bold transition-colors"
-                        >
-                          <Copy className="w-3 h-3" />
-                          <span>{copiedKey === rowKey ? 'Copied!' : 'Pre-Fill Link'}</span>
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          {p.orderRefs.length > 0 && (
+                            <button
+                              type="button"
+                              title="Edit participant name & contact"
+                              onClick={() => {
+                                const matchingOrd = allTenantOrders.find(
+                                  (o) => o.order_ref === p.orderRefs[0]
+                                );
+                                if (!matchingOrd) return;
+                                setEditingOrder({
+                                  orderId: matchingOrd.id,
+                                  orderRef: matchingOrd.order_ref,
+                                  participant_name: matchingOrd.participant_name,
+                                  email: matchingOrd.email,
+                                  phone: matchingOrd.phone,
+                                  beneficiariesCsv: matchingOrd.beneficiary_names.join(', '),
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-100 text-[#0D113E] text-[11px] font-bold"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              <span>Edit</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleCopyPrefillLink(p)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F4F6FB] hover:bg-[#0D113E] text-[#0D113E] hover:text-white text-[11px] font-bold transition-colors"
+                          >
+                            <Copy className="w-3 h-3" />
+                            <span>{copiedKey === rowKey ? 'Copied!' : 'Pre-Fill Link'}</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -651,6 +712,111 @@ export const OrdersPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Edit Participant Modal */}
+      {editingOrder && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0D113E]/60 flex items-center justify-center p-4"
+          onClick={() => setEditingOrder(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-md p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h3 className="font-heading font-bold text-lg text-[#0D113E]">
+                Edit Participant Details
+              </h3>
+              <p className="text-xs text-slate-500">
+                Order <span className="font-mono-code font-bold text-[#0D113E]">{editingOrder.orderRef}</span>. Updates sync across Order, Delivery, Payment & QR Certificate.
+              </p>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const bens = editingOrder.beneficiariesCsv
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                updateOrderParticipant(editingOrder.orderId, {
+                  participant_name: editingOrder.participant_name,
+                  email: editingOrder.email,
+                  phone: editingOrder.phone,
+                  beneficiary_names: bens.length > 0 ? bens : [editingOrder.participant_name],
+                });
+                setToast(`Updated participant details for ${editingOrder.orderRef}.`);
+                setEditingOrder(null);
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Participant Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editingOrder.participant_name}
+                  onChange={(e) =>
+                    setEditingOrder({ ...editingOrder, participant_name: e.target.value })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Beneficiary Niyah Names (comma-separated)
+                </label>
+                <input
+                  type="text"
+                  value={editingOrder.beneficiariesCsv}
+                  onChange={(e) =>
+                    setEditingOrder({ ...editingOrder, beneficiariesCsv: e.target.value })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                />
+              </div>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Email</label>
+                  <input
+                    type="email"
+                    required
+                    value={editingOrder.email}
+                    onChange={(e) => setEditingOrder({ ...editingOrder, email: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Phone</label>
+                  <input
+                    type="text"
+                    required
+                    value={editingOrder.phone}
+                    onChange={(e) => setEditingOrder({ ...editingOrder, phone: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+                <button
+                  type="button"
+                  onClick={() => setEditingOrder(null)}
+                  className="px-4 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Create Order Modal */}
       {showCreate && (

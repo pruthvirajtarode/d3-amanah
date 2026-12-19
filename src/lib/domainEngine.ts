@@ -329,10 +329,12 @@ export function detectParticipantConflict(params: {
 }): ExceptionRecord | null {
   const { tenantOrders, tenantId, incomingOrderRef, participantName, email, phone } = params;
   const normEmail = email.trim().toLowerCase();
+  const normEmailLocal = normEmail.split('@')[0] || '';
   const normPhone = normalizePhone(phone);
   const normName = participantName.trim().toLowerCase();
 
-  const match = tenantOrders.find(
+  // Rule 1: Same email + same phone with a different participant name (identity conflict)
+  const nameConflict = tenantOrders.find(
     (o) =>
       o.tenant_id === tenantId &&
       o.email.trim().toLowerCase() === normEmail &&
@@ -340,16 +342,48 @@ export function detectParticipantConflict(params: {
       o.participant_name.trim().toLowerCase() !== normName
   );
 
-  if (!match) return null;
+  if (nameConflict) {
+    return {
+      id: `exc-${Date.now()}`,
+      tenant_id: tenantId,
+      severity: 'high',
+      type: 'participant_name_conflict',
+      title: 'Order-Unique Participant Name Conflict',
+      description: `Incoming order ${incomingOrderRef} shares email (${email}) and phone (${phone}) with ${nameConflict.order_ref} (${nameConflict.participant_name}), but specifies a different name (${participantName}). Auto-merge blocked for manual review.`,
+      existing_order_ref: nameConflict.order_ref,
+      incoming_order_ref: incomingOrderRef,
+      email,
+      phone,
+      status: 'open',
+      created_at: new Date().toISOString(),
+    };
+  }
+
+  // Rule 2: Same participant name with a contact mismatch / email typo (e.g. hotmail.com vs hotrmail.com or different phone)
+  // Note: Exact same name + exact same email + exact same phone is a clean repeat order (no conflict).
+  const dupMatch = tenantOrders.find((o) => {
+    if (o.tenant_id !== tenantId) return false;
+    const sameName = o.participant_name.trim().toLowerCase() === normName;
+    if (!sameName) return false;
+    const oEmail = o.email.trim().toLowerCase();
+    const oLocal = oEmail.split('@')[0] || '';
+    const exactSameEmail = oEmail === normEmail;
+    const exactSamePhone = normalizePhone(o.phone) === normPhone;
+    if (exactSameEmail && exactSamePhone) return false;
+    const similarEmailPrefix = normEmailLocal.length >= 4 && oLocal === normEmailLocal;
+    return exactSameEmail || exactSamePhone || similarEmailPrefix;
+  });
+
+  if (!dupMatch) return null;
 
   return {
     id: `exc-${Date.now()}`,
     tenant_id: tenantId,
-    severity: 'high',
+    severity: 'medium',
     type: 'participant_name_conflict',
-    title: 'Order-Unique Participant Name Conflict',
-    description: `Incoming order ${incomingOrderRef} shares email (${email}) and phone (${phone}) with ${match.order_ref} (${match.participant_name}), but specifies a different name (${participantName}). Auto-merge blocked for manual review.`,
-    existing_order_ref: match.order_ref,
+    title: 'Duplicate Participant / Contact Mismatch Check',
+    description: `Incoming order ${incomingOrderRef} matches existing participant ${dupMatch.participant_name} (${dupMatch.order_ref}, ${dupMatch.email} / ${dupMatch.phone}). Please verify whether to link, keep separate, or edit contact details.`,
+    existing_order_ref: dupMatch.order_ref,
     incoming_order_ref: incomingOrderRef,
     email,
     phone,
