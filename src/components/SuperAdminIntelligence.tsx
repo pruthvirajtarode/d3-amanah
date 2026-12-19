@@ -5,12 +5,17 @@ import {
   Download,
   Globe,
   MapPin,
+  Maximize2,
   Plus,
+  RotateCcw,
   ShieldCheck,
   Trash2,
   TrendingUp,
   Users,
   Wallet,
+  X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   Bar,
@@ -190,6 +195,244 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
   const { state } = useAmanah();
   const [selectedDistrict, setSelectedDistrict] = useState<SgDistrictPoint>(SG_MAP_DISTRICTS[4]);
   const [mapStyle, setMapStyle] = useState<'subzones' | 'heatmap'>('subzones');
+  const [mapZoom, setMapZoom] = useState<number>(1);
+  const [mapPan, setMapPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isDraggingMap, setIsDraggingMap] = useState<boolean>(false);
+  const [dragOrigin, setDragOrigin] = useState<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const [mapExpanded, setMapExpanded] = useState<boolean>(false);
+
+  const clampZoom = (z: number) => Math.min(3, Math.max(1, Number(z.toFixed(2))));
+
+  const handleZoomIn = () => setMapZoom((prev) => clampZoom(prev + 0.4));
+
+  const handleZoomOut = () => {
+    setMapZoom((prev) => {
+      const next = clampZoom(prev - 0.4);
+      if (next <= 1) setMapPan({ x: 0, y: 0 });
+      return next;
+    });
+  };
+
+  const handleResetMap = () => {
+    setMapZoom(1);
+    setMapPan({ x: 0, y: 0 });
+  };
+
+  const handleMapWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 0.25 : -0.25;
+    setMapZoom((prev) => {
+      const next = clampZoom(prev + delta);
+      if (next <= 1) setMapPan({ x: 0, y: 0 });
+      return next;
+    });
+  };
+
+  const handleMapPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (mapZoom <= 1) return;
+    if ((e.target as HTMLElement).closest('button')) return;
+    setIsDraggingMap(true);
+    setDragOrigin({ x: e.clientX, y: e.clientY, panX: mapPan.x, panY: mapPan.y });
+  };
+
+  const handleMapPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingMap || !dragOrigin || mapZoom <= 1) return;
+    const dx = e.clientX - dragOrigin.x;
+    const dy = e.clientY - dragOrigin.y;
+    const maxOffset = (mapZoom - 1) * 240;
+    setMapPan({
+      x: Math.max(-maxOffset, Math.min(maxOffset, dragOrigin.panX + dx)),
+      y: Math.max(-maxOffset, Math.min(maxOffset, dragOrigin.panY + dy)),
+    });
+  };
+
+  const handleMapPointerUp = () => {
+    setIsDraggingMap(false);
+    setDragOrigin(null);
+  };
+
+  const renderInteractiveMapCanvas = (isFullscreen = false) => (
+    <div
+      onWheel={handleMapWheel}
+      onPointerDown={handleMapPointerDown}
+      onPointerMove={handleMapPointerMove}
+      onPointerUp={handleMapPointerUp}
+      onPointerLeave={handleMapPointerUp}
+      className={`relative w-full aspect-[960/649] rounded-xl overflow-hidden bg-[#D8F0FA] touch-none ${
+        mapZoom > 1 ? (isDraggingMap ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-default'
+      }`}
+    >
+      {/* Floating Zoom & Fullscreen Controls */}
+      <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1 bg-white/95 backdrop-blur border border-[#E2E8F0] rounded-xl p-1 shadow-md">
+        <button
+          type="button"
+          onClick={handleZoomOut}
+          disabled={mapZoom <= 1}
+          title="Zoom Out"
+          aria-label="Zoom Out"
+          className="p-1.5 rounded-lg text-[#0D113E] hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+        >
+          <ZoomOut className="w-3.5 h-3.5" />
+        </button>
+        <span className="px-1.5 text-[10px] font-mono-code font-bold text-[#0D113E] min-w-[38px] text-center">
+          {Math.round(mapZoom * 100)}%
+        </span>
+        <button
+          type="button"
+          onClick={handleZoomIn}
+          disabled={mapZoom >= 3}
+          title="Zoom In"
+          aria-label="Zoom In"
+          className="p-1.5 rounded-lg text-[#0D113E] hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+        >
+          <ZoomIn className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={handleResetMap}
+          disabled={mapZoom === 1 && mapPan.x === 0 && mapPan.y === 0}
+          title="Reset Zoom"
+          aria-label="Reset Zoom"
+          className="p-1.5 rounded-lg text-[#0D113E] hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+        </button>
+        {!isFullscreen && (
+          <button
+            type="button"
+            onClick={() => setMapExpanded(true)}
+            title="Expand Map Fullscreen"
+            aria-label="Expand Map Fullscreen"
+            className="p-1.5 rounded-lg bg-[#0D113E] text-[#F5C518] hover:bg-[#151B54] transition-colors ml-0.5"
+          >
+            <Maximize2 className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      {/* Subtle pan hint when zoomed in */}
+      {mapZoom > 1 && (
+        <div className="absolute bottom-2.5 left-2.5 z-20 px-2.5 py-1 rounded-lg bg-[#0D113E]/85 text-white text-[10px] font-semibold pointer-events-none">
+          Drag map to pan  |  Scroll or tap +/- to zoom
+        </div>
+      )}
+
+      {/* Transformable Map + SVG Overlay Layer */}
+      <div
+        className="w-full h-full origin-center"
+        style={{
+          transform: `translate(${mapPan.x}px, ${mapPan.y}px) scale(${mapZoom})`,
+          transition: isDraggingMap ? 'none' : 'transform 200ms ease-out',
+        }}
+      >
+        <img
+          src="/singapore-subzones-map.png"
+          alt="Singapore Planning Subzones Map"
+          draggable={false}
+          className={`w-full h-full object-contain transition-all duration-300 select-none ${
+            mapStyle === 'heatmap' ? 'grayscale opacity-55 contrast-110' : 'opacity-95'
+          }`}
+        />
+        <svg
+          viewBox="0 0 960 649"
+          className="absolute inset-0 w-full h-full select-none"
+          role="img"
+          aria-label="Singapore Postal Sector Demand Heatmap Overlay"
+        >
+          <defs>
+            <radialGradient id={isFullscreen ? 'heatHighFs' : 'heatHigh'} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#E93A7D" stopOpacity="0.88" />
+              <stop offset="55%" stopColor="#F5C518" stopOpacity="0.45" />
+              <stop offset="100%" stopColor="#F5C518" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id={isFullscreen ? 'heatMedFs' : 'heatMed'} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#2563EB" stopOpacity="0.78" />
+              <stop offset="60%" stopColor="#38BDF8" stopOpacity="0.38" />
+              <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id={isFullscreen ? 'heatLowFs' : 'heatLow'} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#10B981" stopOpacity="0.72" />
+              <stop offset="60%" stopColor="#34D399" stopOpacity="0.32" />
+              <stop offset="100%" stopColor="#34D399" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+
+          {SG_MAP_DISTRICTS.map((d) => {
+            const isSelected = selectedDistrict.prefix === d.prefix;
+            const fillGrad =
+              d.intensity === 'high'
+                ? `url(#${isFullscreen ? 'heatHighFs' : 'heatHigh'})`
+                : d.intensity === 'medium'
+                ? `url(#${isFullscreen ? 'heatMedFs' : 'heatMed'})`
+                : `url(#${isFullscreen ? 'heatLowFs' : 'heatLow'})`;
+            const dotColor =
+              d.intensity === 'high'
+                ? '#E93A7D'
+                : d.intensity === 'medium'
+                ? '#2563EB'
+                : '#10B981';
+
+            return (
+              <g
+                key={d.prefix}
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  setSelectedDistrict(d);
+                }}
+                className="cursor-pointer"
+              >
+                <circle
+                  cx={d.cx}
+                  cy={d.cy}
+                  r={mapStyle === 'heatmap' ? d.r * 1.65 : d.r * 1.2}
+                  fill={fillGrad}
+                />
+                {isSelected && (
+                  <circle
+                    cx={d.cx}
+                    cy={d.cy}
+                    r={18}
+                    fill="none"
+                    stroke="#0D113E"
+                    strokeWidth="3.5"
+                    strokeDasharray="5 4"
+                  />
+                )}
+                <circle
+                  cx={d.cx}
+                  cy={d.cy}
+                  r={isSelected ? 12 : 9.5}
+                  fill={dotColor}
+                  stroke="#FFFFFF"
+                  strokeWidth="3"
+                />
+                <rect
+                  x={d.cx - 22}
+                  y={d.cy - 34}
+                  width="44"
+                  height="19"
+                  rx="6"
+                  fill={isSelected ? '#0D113E' : 'rgba(13, 17, 62, 0.88)'}
+                  stroke={isSelected ? '#F5C518' : '#FFFFFF'}
+                  strokeWidth={isSelected ? '2' : '1.2'}
+                />
+                <text
+                  x={d.cx}
+                  y={d.cy - 21}
+                  textAnchor="middle"
+                  fontSize="11.5"
+                  fontWeight="800"
+                  fill={isSelected ? '#F5C518' : '#FFFFFF'}
+                >
+                  D{d.prefix}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    </div>
+  );
 
   const memberPassCount = (state.memberPasses || []).length;
 
@@ -339,112 +582,9 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
             </div>
           </div>
 
-          {/* Accurate Official Singapore URA Subzones Map with Interactive Demand Hotspots */}
+          {/* Accurate Official Singapore URA Subzones Map with Zoom, Pan & Interactive Demand Hotspots */}
           <div className="relative rounded-2xl bg-[#D8F0FA] border border-[#E2E8F0] p-1.5 overflow-hidden">
-            <div className="relative w-full aspect-[960/649] rounded-xl overflow-hidden bg-[#D8F0FA]">
-              <img
-                src="/singapore-subzones-map.png"
-                alt="Singapore Planning Subzones Map"
-                className={`w-full h-full object-contain transition-all duration-300 select-none ${
-                  mapStyle === 'heatmap' ? 'grayscale opacity-55 contrast-110' : 'opacity-95'
-                }`}
-              />
-              <svg
-                viewBox="0 0 960 649"
-                className="absolute inset-0 w-full h-full select-none"
-                role="img"
-                aria-label="Singapore Postal Sector Demand Heatmap Overlay"
-              >
-                <defs>
-                  <radialGradient id="heatHigh" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stopColor="#E93A7D" stopOpacity="0.88" />
-                    <stop offset="55%" stopColor="#F5C518" stopOpacity="0.45" />
-                    <stop offset="100%" stopColor="#F5C518" stopOpacity="0" />
-                  </radialGradient>
-                  <radialGradient id="heatMed" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stopColor="#2563EB" stopOpacity="0.78" />
-                    <stop offset="60%" stopColor="#38BDF8" stopOpacity="0.38" />
-                    <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
-                  </radialGradient>
-                  <radialGradient id="heatLow" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stopColor="#10B981" stopOpacity="0.72" />
-                    <stop offset="60%" stopColor="#34D399" stopOpacity="0.32" />
-                    <stop offset="100%" stopColor="#34D399" stopOpacity="0" />
-                  </radialGradient>
-                </defs>
-
-                {/* District Heat Bubbles & Interactive Pins */}
-                {SG_MAP_DISTRICTS.map((d) => {
-                  const isSelected = selectedDistrict.prefix === d.prefix;
-                  const fillGrad =
-                    d.intensity === 'high'
-                      ? 'url(#heatHigh)'
-                      : d.intensity === 'medium'
-                      ? 'url(#heatMed)'
-                      : 'url(#heatLow)';
-                  const dotColor =
-                    d.intensity === 'high'
-                      ? '#E93A7D'
-                      : d.intensity === 'medium'
-                      ? '#2563EB'
-                      : '#10B981';
-
-                  return (
-                    <g
-                      key={d.prefix}
-                      onClick={() => setSelectedDistrict(d)}
-                      className="cursor-pointer"
-                    >
-                      <circle
-                        cx={d.cx}
-                        cy={d.cy}
-                        r={mapStyle === 'heatmap' ? d.r * 1.65 : d.r * 1.2}
-                        fill={fillGrad}
-                      />
-                      {isSelected && (
-                        <circle
-                          cx={d.cx}
-                          cy={d.cy}
-                          r={18}
-                          fill="none"
-                          stroke="#0D113E"
-                          strokeWidth="3.5"
-                          strokeDasharray="5 4"
-                        />
-                      )}
-                      <circle
-                        cx={d.cx}
-                        cy={d.cy}
-                        r={isSelected ? 12 : 9.5}
-                        fill={dotColor}
-                        stroke="#FFFFFF"
-                        strokeWidth="3"
-                      />
-                      <rect
-                        x={d.cx - 22}
-                        y={d.cy - 34}
-                        width="44"
-                        height="19"
-                        rx="6"
-                        fill={isSelected ? '#0D113E' : 'rgba(13, 17, 62, 0.88)'}
-                        stroke={isSelected ? '#F5C518' : '#FFFFFF'}
-                        strokeWidth={isSelected ? '2' : '1.2'}
-                      />
-                      <text
-                        x={d.cx}
-                        y={d.cy - 21}
-                        textAnchor="middle"
-                        fontSize="11.5"
-                        fontWeight="800"
-                        fill={isSelected ? '#F5C518' : '#FFFFFF'}
-                      >
-                        D{d.prefix}
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
+            {renderInteractiveMapCanvas(false)}
 
             {/* Selected District Readout Bar */}
             <div className="mt-2 p-2.5 rounded-xl bg-white border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -460,6 +600,82 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
               </div>
             </div>
           </div>
+
+          {/* Fullscreen Zoomable Singapore Map Modal */}
+          {mapExpanded && (
+            <div
+              className="fixed inset-0 z-50 bg-[#0D113E]/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+              onClick={() => setMapExpanded(false)}
+            >
+              <div
+                className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-5xl max-h-[92vh] overflow-y-auto p-4 sm:p-5 space-y-3"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-heading font-bold text-base sm:text-lg text-[#0D113E] flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-[#E93A7D]" />
+                      <span>Singapore Planning Subzones Demand Map (Interactive Zoom)</span>
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Scroll or use +/- to zoom up to 300%, drag to pan, and click any district marker to inspect demand.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="inline-flex rounded-lg bg-[#F4F6FB] border border-[#E2E8F0] p-0.5 text-xs font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setMapStyle('subzones')}
+                        className={`px-2.5 py-1 rounded-md transition-colors ${
+                          mapStyle === 'subzones'
+                            ? 'bg-[#0D113E] text-white'
+                            : 'text-slate-600 hover:text-[#0D113E]'
+                        }`}
+                      >
+                        Subzones
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMapStyle('heatmap')}
+                        className={`px-2.5 py-1 rounded-md transition-colors ${
+                          mapStyle === 'heatmap'
+                            ? 'bg-[#0D113E] text-white'
+                            : 'text-slate-600 hover:text-[#0D113E]'
+                        }`}
+                      >
+                        Heatmap
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMapExpanded(false)}
+                      aria-label="Close Fullscreen Map"
+                      className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0D113E]"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-[#D8F0FA] border border-[#E2E8F0] p-1.5">
+                  {renderInteractiveMapCanvas(true)}
+                </div>
+
+                <div className="p-3 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-md bg-[#0D113E] text-[#F5C518] font-mono-code font-bold">
+                      Prefix {selectedDistrict.prefix}
+                    </span>
+                    <span className="font-bold text-[#0D113E] text-sm">{selectedDistrict.district}</span>
+                    <span className="text-slate-500">({selectedDistrict.region})</span>
+                  </div>
+                  <div className="font-mono-code font-bold text-[#0D113E]">
+                    {selectedDistrict.shares} Anonymized Shares ({selectedDistrict.intensity.toUpperCase()} Demand)
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="xl:col-span-6 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 flex flex-col justify-between">
