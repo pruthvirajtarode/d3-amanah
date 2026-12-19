@@ -85,10 +85,11 @@ export const AdminDashboardPage: React.FC = () => {
     const totalCapacity = tenantProgrammes.reduce((s, p) => s + p.quota_limit, 0);
     const fillRatePct = totalCapacity === 0 ? 0 : Math.round((activeShares / totalCapacity) * 100);
 
-    const allInstallments = tenantPayments.flatMap((p) => p.installment_schedule);
-    const paidInstallments = allInstallments.filter((i) => i.status === 'paid').length;
-    const installmentPct =
-      allInstallments.length === 0 ? 100 : Math.round((paidInstallments / allInstallments.length) * 100);
+    const settledOrdersCount = tenantOrders.filter(
+      (o) => o.amount_paid >= o.total_amount && o.total_amount > 0
+    ).length;
+    const settledPct =
+      tenantOrders.length === 0 ? 100 : Math.round((settledOrdersCount / tenantOrders.length) * 100);
     const pendingPaynow = tenantPayments.filter((p) => p.status === 'pending_verification');
     const overduePayments = tenantPayments.filter(
       (p) => p.status === 'overdue' || p.installment_schedule.some((i) => i.status === 'overdue')
@@ -108,12 +109,12 @@ export const AdminDashboardPage: React.FC = () => {
     return {
       totalCollected,
       paynowPct,
+      totalOrdersCount: tenantOrders.length,
       activeShares,
       totalCapacity,
       fillRatePct,
-      paidInstallments,
-      totalInstallments: allInstallments.length,
-      installmentPct,
+      settledOrdersCount,
+      settledPct,
       pendingPaynow,
       overduePayments,
       whatsappCerts,
@@ -177,8 +178,8 @@ export const AdminDashboardPage: React.FC = () => {
   const orderPipelineData = useMemo(() => {
     const stages = [
       { key: 'pending_payment', label: 'Pending', color: '#F59E0B' },
-      { key: 'installment_active', label: 'Instalment', color: '#E93A7D' },
       { key: 'verified', label: 'Verified', color: '#2563EB' },
+      { key: 'allocated', label: 'Allocated', color: '#E93A7D' },
       { key: 'dispatched', label: 'Dispatched', color: '#8B5CF6' },
       { key: 'completed', label: 'Completed', color: '#10B981' },
     ];
@@ -345,11 +346,11 @@ export const AdminDashboardPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Active Shares Card */}
+            {/* Total Orders Card */}
             <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card card-interactive flex flex-col justify-between">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  Active Shares
+                  Total Orders
                 </span>
                 <div className="w-8 h-8 rounded-xl bg-[#2563EB]/10 flex items-center justify-center">
                   <Layers className="w-4 h-4 text-[#2563EB]" />
@@ -358,10 +359,10 @@ export const AdminDashboardPage: React.FC = () => {
               <div className="flex items-end justify-between gap-2">
                 <div>
                   <div className="font-heading font-extrabold text-2xl sm:text-3xl text-[#0D113E]">
-                    <AnimatedCounter value={metrics.activeShares} />
+                    <AnimatedCounter value={metrics.totalOrdersCount} />
                   </div>
                   <div className="text-xs text-slate-500 mt-1">
-                    {metrics.fillRatePct}% of {metrics.totalCapacity} Quota Filled
+                    {metrics.activeShares} Shares Allocated ({metrics.fillRatePct}% Quota)
                   </div>
                 </div>
                 <div className="w-20 h-9">
@@ -381,33 +382,33 @@ export const AdminDashboardPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Installments Paid Card */}
+            {/* Verified Direct Settlement Card */}
             <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card card-interactive flex flex-col justify-between">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  Installments Paid
+                  Direct Settlement
                 </span>
-                <div className="w-8 h-8 rounded-xl bg-[#E93A7D]/10 flex items-center justify-center">
-                  <CreditCard className="w-4 h-4 text-[#E93A7D]" />
+                <div className="w-8 h-8 rounded-xl bg-emerald-50 flex items-center justify-center">
+                  <CreditCard className="w-4 h-4 text-emerald-600" />
                 </div>
               </div>
               <div>
                 <div className="flex items-baseline justify-between">
                   <span className="font-heading font-extrabold text-2xl sm:text-3xl text-[#0D113E]">
-                    {metrics.paidInstallments} / {metrics.totalInstallments}
+                    {metrics.settledOrdersCount} / {metrics.totalOrdersCount}
                   </span>
-                  <span className="text-xs font-bold text-[#E93A7D]">
-                    {metrics.installmentPct}%
+                  <span className="text-xs font-bold text-emerald-600">
+                    {metrics.settledPct}%
                   </span>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-[#F4F6FB] overflow-hidden mt-2">
                   <div
-                    className="h-full rounded-full bg-[#E93A7D]"
-                    style={{ width: `${metrics.installmentPct}%` }}
+                    className="h-full rounded-full bg-emerald-500"
+                    style={{ width: `${metrics.settledPct}%` }}
                   />
                 </div>
                 <div className="text-[11px] text-amber-600 font-semibold mt-1.5">
-                  {metrics.overduePayments.length} Overdue Watchlist
+                  {metrics.pendingPaynow.length} Pending PayNow Verification
                 </div>
               </div>
             </div>

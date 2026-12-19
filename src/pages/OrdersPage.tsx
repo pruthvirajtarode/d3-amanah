@@ -15,7 +15,12 @@ import {
 import { AdminLayout } from '../components/Layout';
 import { AnimatedCounter } from '../components/AnimatedCounter';
 import { useAmanah } from '../context/AmanahContext';
-import { exportToCsv, formatCurrency, needsSingaporeAddress } from '../lib/domainEngine';
+import {
+  detectSingaporeZone,
+  exportToCsv,
+  formatCurrency,
+  needsSingaporeAddress,
+} from '../lib/domainEngine';
 import type {
   DeliveryPortion,
   DeliveryZone,
@@ -770,8 +775,19 @@ export const OrdersPage: React.FC = () => {
 
               {showSgAddress && (
                 <div className="p-3.5 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] space-y-3">
-                  <div className="text-xs font-bold text-[#0D113E]">
-                    Singapore Cold-Chain Doorstep Delivery Details
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-[#0D113E]">
+                      Singapore Cold-Chain Doorstep Delivery Details
+                    </div>
+                    {(() => {
+                      const detected = detectSingaporeZone(form.deliveryAddress);
+                      return detected ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                          <CheckCircle2 className="w-3 h-3" />
+                          Auto-detected: {detected.zone} ({detected.matchedBy})
+                        </span>
+                      ) : null;
+                    })()}
                   </div>
                   <div className="grid sm:grid-cols-3 gap-3">
                     <div className="sm:col-span-2">
@@ -782,14 +798,22 @@ export const OrdersPage: React.FC = () => {
                         type="text"
                         required
                         value={form.deliveryAddress}
-                        onChange={(e) => setForm({ ...form, deliveryAddress: e.target.value })}
-                        placeholder="Blk 123 Bedok North Ave 3, #04-112, Singapore 460123"
+                        onChange={(e) => {
+                          const nextAddr = e.target.value;
+                          const detected = detectSingaporeZone(nextAddr);
+                          setForm({
+                            ...form,
+                            deliveryAddress: nextAddr,
+                            deliveryZone: detected ? detected.zone : form.deliveryZone,
+                          });
+                        }}
+                        placeholder="469B Sengkang West Way, #08-112, Singapore 792469"
                         className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white text-sm"
                       />
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        SG Zone
+                        SG Zone (Auto)
                       </label>
                       <select
                         value={form.deliveryZone}
@@ -798,11 +822,12 @@ export const OrdersPage: React.FC = () => {
                         }
                         className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white text-sm"
                       >
+                        <option value="North-East">North-East</option>
                         <option value="East">East</option>
                         <option value="West">West</option>
                         <option value="North">North</option>
-                        <option value="South">South</option>
                         <option value="Central">Central</option>
+                        <option value="South">South</option>
                       </select>
                     </div>
                   </div>

@@ -1,6 +1,7 @@
 import type {
   Currency,
   DeliveryPortion,
+  DeliveryZone,
   ExceptionRecord,
   InstallmentItem,
   InstallmentPlan,
@@ -497,4 +498,87 @@ export function exportToCsv(filename: string, headers: string[], rows: (string |
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+/**
+ * Auto-detects the official Singapore URA delivery region from a 6-digit Singapore postal code
+ * or town/street keyword (preventing manual North-East vs East routing errors).
+ */
+export function detectSingaporeZone(
+  address: string
+): { zone: DeliveryZone; matchedBy: string } | null {
+  const clean = address.trim();
+  if (!clean) return null;
+
+  // 1. Check 6-digit Singapore postal code first (most accurate)
+  const postalMatch = clean.match(/\b(\d{6})\b/);
+  if (postalMatch) {
+    const prefix = Number.parseInt(postalMatch[1].slice(0, 2), 10);
+    if ([53, 54, 55, 79, 80, 82].includes(prefix)) {
+      return { zone: 'North-East', matchedBy: `Postal ${postalMatch[1]}` };
+    }
+    if ((prefix >= 46 && prefix <= 52) || prefix === 81) {
+      return { zone: 'East', matchedBy: `Postal ${postalMatch[1]}` };
+    }
+    if (prefix === 72 || prefix === 73 || (prefix >= 75 && prefix <= 78)) {
+      return { zone: 'North', matchedBy: `Postal ${postalMatch[1]}` };
+    }
+    if (prefix >= 60 && prefix <= 71) {
+      return { zone: 'West', matchedBy: `Postal ${postalMatch[1]}` };
+    }
+    if ((prefix >= 1 && prefix <= 45) || (prefix >= 56 && prefix <= 59)) {
+      return { zone: 'Central', matchedBy: `Postal ${postalMatch[1]}` };
+    }
+  }
+
+  // 2. Fallback to Singapore town / street keyword matching
+  const lower = clean.toLowerCase();
+  const keywordRules: { zone: DeliveryZone; terms: string[] }[] = [
+    {
+      zone: 'North-East',
+      terms: ['sengkang', 'punggol', 'hougang', 'serangoon', 'ang mo kio', 'buangkok', 'fernvale', 'kovan', 'seletar'],
+    },
+    {
+      zone: 'East',
+      terms: ['tampines', 'bedok', 'pasir ris', 'changi', 'simei', 'loyang', 'paya lebar', 'eunos', 'kaki bukit', 'chai chee'],
+    },
+    {
+      zone: 'North',
+      terms: ['woodlands', 'yishun', 'sembawang', 'admiralty', 'marsiling', 'canberra', 'mandai', 'kranji', 'lim chu kang'],
+    },
+    {
+      zone: 'West',
+      terms: ['jurong', 'choa chu kang', 'bukit batok', 'bukit panjang', 'clementi', 'boon lay', 'tengah', 'pioneer', 'tuas', 'yew tee'],
+    },
+    {
+      zone: 'Central',
+      terms: [
+        'geylang',
+        'kallang',
+        'toa payoh',
+        'bishan',
+        'bukit merah',
+        'queenstown',
+        'novena',
+        'marine parade',
+        'orchard',
+        'kampong',
+        'bukit timah',
+        'tanglin',
+        'tiong bahru',
+        'outram',
+        'lavender',
+        'aljunied',
+      ],
+    },
+  ];
+
+  for (const rule of keywordRules) {
+    const found = rule.terms.find((term) => lower.includes(term));
+    if (found) {
+      return { zone: rule.zone, matchedBy: found.replace(/\b\w/g, (c) => c.toUpperCase()) };
+    }
+  }
+
+  return null;
 }

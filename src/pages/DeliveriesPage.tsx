@@ -4,7 +4,7 @@ import { AdminLayout } from '../components/Layout';
 import { useAmanah } from '../context/AmanahContext';
 import type { DeliveryRecord, DeliveryZone } from '../types/amanah';
 
-const SG_ZONES: DeliveryZone[] = ['North', 'South', 'East', 'West', 'Central'];
+const SG_ZONES: DeliveryZone[] = ['North', 'North-East', 'East', 'West', 'Central', 'South'];
 const DRIVERS = [
   'Unassigned',
   'Faizal (Chiller Van SGX-412K)',

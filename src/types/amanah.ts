@@ -13,7 +13,7 @@ export type OrderSource = 'storefront' | 'manual' | 'webhook';
 export type PaymentMethod = 'paynow' | 'cash' | 'card' | 'bank_transfer';
 export type InstallmentPlan = 'full' | '2_part' | '3_part';
 export type DeliveryPortion = 'overseas_100' | 'sg_full' | 'sg_two_thirds' | 'sg_one_third';
-export type DeliveryZone = 'North' | 'South' | 'East' | 'West' | 'Central' | 'Overseas';
+export type DeliveryZone = 'North' | 'North-East' | 'South' | 'East' | 'West' | 'Central' | 'Overseas';
 
 export type OrderStatus =
   | 'pending_payment'

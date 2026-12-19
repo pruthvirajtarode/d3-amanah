@@ -82,10 +82,11 @@ const ANIMAL_SPLIT = [
 ];
 
 const DEFAULT_ROADMAP_ITEMS: RoadmapItem[] = [
+  // PART A: TENANT / AGENCY SAAS FEATURES (ALL 10 + TRACK B LIVE)
   {
     id: 'seed-t-01',
     track: 'tenant',
-    title: 'Year-Round Islamic Giving (Aqiqah, Fidyah, Sadaqah, Wakaf, Badal Haji)',
+    title: '1. Year-Round Islamic Giving (Aqiqah, Fidyah, Sadaqah, Wakaf & Badal Haji)',
     description:
       'Toggleable product types using the same storefront, Niyah capture, and QR certificate engine so agencies generate steady revenue 12 months a year.',
     status: 'Phase 2',
@@ -94,90 +95,236 @@ const DEFAULT_ROADMAP_ITEMS: RoadmapItem[] = [
   {
     id: 'seed-t-02',
     track: 'tenant',
-    title: 'Past-Donor CSV Import & Pre-Filled 1-Tap Magic Links',
-    description:
-      'Allows agencies to import past buyers inside their own tenant workspace and send pre-filled returning-donor booking links for 10-second checkout.',
-    status: 'Live V1.0',
-    created_at: '2026-12-01T00:00:00Z',
-  },
-  {
-    id: 'seed-t-03',
-    track: 'tenant',
-    title: 'Bulk WhatsApp Broadcast & Campaign Builder (Prepaid Wallet)',
+    title: '2. Bulk WhatsApp Broadcast & Campaign Builder (Prepaid Wallet)',
     description:
       'Segment past buyers by country or programme and schedule Meta Marketing templates ahead of Ramadan and Dhul Hijjah using the prepaid wallet.',
     status: 'Phase 2',
     created_at: '2026-12-01T00:00:00Z',
   },
   {
+    id: 'seed-t-03',
+    track: 'tenant',
+    title: '3. Agent / Reseller / Ustaz Affiliate Portal',
+    description:
+      'Unique referral links and promo codes for independent ustaz, mosque volunteers, or community leaders with live sales tracking and automated commission calculations.',
+    status: 'Phase 2',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
     id: 'seed-t-04',
     track: 'tenant',
-    title: 'Agent / Reseller / Ustaz Affiliate Portal',
+    title: '4. Short Video Proof (10-15s) & Auto-Expiring Media Hosting',
     description:
-      'Unique referral links and promo codes for independent ustaz, mosque volunteers, or community leaders with live sales tracking and commission payouts.',
+      'Attach 10-15 second slaughter video clips alongside photos via Farm Partner PWA or Starter admin upload, accessible directly from the Participant Portal QR link.',
     status: 'Phase 2',
     created_at: '2026-12-01T00:00:00Z',
   },
   {
     id: 'seed-t-05',
     track: 'tenant',
-    title: 'Short Video Proof (10-15s) & Auto-Expiring Media Hosting',
+    title: '5. Accounting & Reconciliation Export Pack (Xero / QuickBooks / CSV)',
     description:
-      'Attach short slaughter video clips alongside photos via Farm Partner PWA or Starter upload, accessible directly from the Participant Portal QR link.',
-    status: 'Phase 2',
+      'One-click export of settled orders, PayNow/Stripe fees, refunds, and per-country batch payouts to eliminate post-Raya bookkeeping delays.',
+    status: 'Live V1.0',
     created_at: '2026-12-01T00:00:00Z',
   },
   {
     id: 'seed-t-06',
     track: 'tenant',
-    title: 'Multi-Language Storefront & Certificates (EN / MS / AR)',
+    title: '6. Supplier Cost & Batch Margin Ledger',
+    description:
+      'Track overseas farm head costs, deposits paid, and balance due post-slaughter against Singapore retail sales for real-time campaign profit visibility.',
+    status: 'Phase 2',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-t-07',
+    track: 'tenant',
+    title: '7. Multi-Language Storefront & Certificates (EN / MS / AR)',
     description:
       'Toggle Bahasa Melayu, English, and Arabic across the booking checkout, WhatsApp alerts, and generated QR PDF certificates.',
     status: 'Phase 2',
     created_at: '2026-12-01T00:00:00Z',
   },
   {
+    id: 'seed-t-08',
+    track: 'tenant',
+    title: '8. Batch Print-Ready Certificate Pack (SG Courier Add-On)',
+    description:
+      'Export print-ready PDF batches with bleed and crop marks for local printing and mailing to older donors who want physical keepsakes.',
+    status: 'Phase 2',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-t-09',
+    track: 'tenant',
+    title: '9. Abandoned Checkout Recovery Alerts',
+    description:
+      'Automated single WhatsApp nudge or email reminder sent to donors who entered their details but did not complete the PayNow QR payment.',
+    status: 'Phase 2',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-t-10',
+    track: 'tenant',
+    title: '10. Agency Benchmark Widget (Growth / Enterprise)',
+    description:
+      'Displays the agency pricing, conversion rate, and average basket size side-by-side against the anonymized Singapore market median.',
+    status: 'Phase 2',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-t-11',
+    track: 'tenant',
+    title: '11. Past-Donor CSV Import & Pre-Filled 1-Tap Magic Booking Links',
+    description:
+      'Allows agencies to import past buyers inside their own tenant workspace and send personalized pre-filled links so returning donors confirm in 10 seconds.',
+    status: 'Live V1.0',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+
+  // PART B: D3 SUPER ADMIN INTELLIGENCE FEATURES (ALL 15 + MEMBER PASS FLYWHEEL)
+  {
     id: 'seed-d-01',
     track: 'd3_admin',
-    title: 'Visual Singapore Postal Sector Demand Heatmap (2-Digit Prefix)',
+    title: '1. Singapore Postal Sector Demand Heatmap (Official URA Subzones Map)',
     description:
-      'Interactive Singapore island map plotting anonymized order density across districts (Tampines, Sengkang, Woodlands, Jurong) to identify underserved areas.',
+      'Zoomable interactive Singapore subzones map plotting anonymized order density across 2-digit postal districts (52 Tampines, 54 Sengkang, 73 Woodlands, 68 CCK).',
     status: 'Live V1.0',
     created_at: '2026-12-01T00:00:00Z',
   },
   {
     id: 'seed-d-02',
     track: 'd3_admin',
-    title: 'D3 Member Pass Opt-In Flywheel (Peak-Trust Certificate Moment)',
+    title: '2. Country Preference Velocity Index',
     description:
-      'Optional 1-tap Age Band, Life Stage, and Sector opt-in card shown right below the QR certificate download with immutable PDPA consent timestamping.',
+      'Week-by-week demand curve comparing slaughter countries (Indonesia vs Australia vs Cambodia vs Palestine) from Shaban through Dhul Hijjah.',
     status: 'Live V1.0',
     created_at: '2026-12-01T00:00:00Z',
   },
   {
     id: 'seed-d-03',
     track: 'd3_admin',
-    title: 'Prepaid WhatsApp Wallet Float & Meta Margin Telemetry',
+    title: '3. Price Elasticity & Drop-Off Curve',
     description:
-      'Tracks integer micro-cent balances, atomic send-time reservations, annual pooled utility burn rate, and net Meta API margin across all tenants.',
-    status: 'In Build',
+      'Aggregated checkout conversion versus share price across countries to identify the exact price band where Singapore buyers hesitate.',
+    status: 'Phase 2',
     created_at: '2026-12-01T00:00:00Z',
   },
   {
     id: 'seed-d-04',
     track: 'd3_admin',
-    title: 'Anonymized Repeat-Donor Cohort & Age Segmentation',
+    title: '4. Share vs Whole-Animal Split Analytics',
     description:
-      'Uses one-way salted phone hashes plus opted-in D3 Member Pass profiles to measure multi-year retention and Qurban-to-Aqiqah cross-over.',
-    status: 'Phase 2',
+      'Live breakdown of 1/7 cow shares versus whole goats/sheep versus Palestine aid packs segmented by price tier and agency size.',
+    status: 'Live V1.0',
     created_at: '2026-12-01T00:00:00Z',
   },
   {
     id: 'seed-d-05',
     track: 'd3_admin',
-    title: 'One-Click "State of SG Qurban" Anonymized PDF Report Generator',
+    title: '5. Product Mix Tracker (Seasonal vs Evergreen)',
     description:
-      'Exports clean anonymized charts and YoY stats as an executive PDF deck to position Daredevil Digital as Singapore industry authority.',
+      'Platform-wide ratio of Qurban versus Aqiqah, Fidyah, Sadaqah, and Wakaf orders across all 12 months to monitor off-peak recurring GMV.',
+    status: 'Phase 2',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-d-06',
+    track: 'd3_admin',
+    title: '6. Days-to-Raya Booking Velocity Curve (T-60 to T-7)',
+    description:
+      'Aggregated order intake plotted at T-60, T-30, T-14, and T-7 days before Hari Raya Haji so D3 can forecast peak load and advise agencies on campaign timing.',
+    status: 'Live V1.0',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-d-07',
+    track: 'd3_admin',
+    title: '7. Day-of-Week & Hour-of-Day Conversion Heatmap',
+    description:
+      'Pinpoints peak buying windows (e.g. Friday post-Jumuah vs late-night mobile PayNow checkouts) to optimize WhatsApp broadcast scheduling.',
+    status: 'Phase 2',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-d-08',
+    track: 'd3_admin',
+    title: '8. Anonymized Repeat-Donor Cohort Rate (Salted Phone Hash)',
+    description:
+      'Uses one-way salted hashes of phone/email identifiers to measure multi-year retention and Qurban-to-Aqiqah cross-over without exposing PII.',
+    status: 'Live V1.0',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-d-09',
+    track: 'd3_admin',
+    title: '9. Multi-Niyah Basket Segmentation (Single / Family / 7-Share)',
+    description:
+      'Groups orders into Single Niyah, Family Bundle (2-4 names), and Full Household (7 names) to track average order value (AOV) trends.',
+    status: 'Live V1.0',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-d-10',
+    track: 'd3_admin',
+    title: '10. Payment Method Mix & Value Breakdown',
+    description:
+      'Tracks PayNow QR versus Credit/Debit Card versus Manual Bank Transfer share across order sizes to benchmark payment preferences.',
+    status: 'Live V1.0',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-d-11',
+    track: 'd3_admin',
+    title: '11. Shared Funnel Abandonment Diagnostics',
+    description:
+      'Pinpoints exact drop-off steps across the multi-tenant storefront (Package Select -> Niyah Entry -> PayNow Confirmation) to optimize conversion templates.',
+    status: 'Phase 2',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-d-12',
+    track: 'd3_admin',
+    title: '12. Tenant Health & Quota Utilization Board (Upgrade Leads)',
+    description:
+      'Live table showing each agency share cap utilization so Starter agencies approaching 250 shares are flagged immediately as Growth upgrade leads.',
+    status: 'Live V1.0',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-d-13',
+    track: 'd3_admin',
+    title: '13. WhatsApp Wallet Float & Meta Margin Telemetry',
+    description:
+      'Real-time view of platform prepaid wallet float in integer micro-cents, annual pooled utility burn rate, failed webhook refunds, and net Meta API margin.',
+    status: 'In Build',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-d-14',
+    track: 'd3_admin',
+    title: '14. Farm Fulfilment & Certificate SLA Tracker',
+    description:
+      'Aggregated turnaround times from slaughter cutoff to photo/PWA upload to QR certificate dispatch, highlighting operational bottlenecks early.',
+    status: 'Live V1.0',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-d-15',
+    track: 'd3_admin',
+    title: '15. One-Click "State of SG Qurban" Anonymized PDF Report Generator',
+    description:
+      'Exports clean anonymized charts and YoY stats as an executive PDF deck you can publish post-Raya to position D3 Amanah as Singapore industry authority.',
+    status: 'Live V1.0',
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'seed-d-16',
+    track: 'd3_admin',
+    title: '16. D3 Member Pass Peak-Trust Opt-In & Age Segmentation Flywheel',
+    description:
+      'Optional 1-tap Age Band, Life Stage, and Sector opt-in card shown below the QR certificate download with immutable PDPA consent timestamping.',
     status: 'Live V1.0',
     created_at: '2026-12-01T00:00:00Z',
   },
@@ -506,9 +653,13 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
             <BarChart3 className="w-4 h-4 text-[#E93A7D]" />
           </div>
           <div className="font-heading font-extrabold text-2xl text-[#0D113E]">
-            {124 + memberPassCount}
+            {memberPassCount}
           </div>
-          <div className="text-[11px] text-slate-500 mt-0.5">First-Party PDPA Consented</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">
+            {state.certificates.length > 0
+              ? `${Math.min(100, Math.round((memberPassCount / state.certificates.length) * 100))}% of ${state.certificates.length} Certs (Unique PDPA Opt-Ins)`
+              : 'Unique +65 PDPA Opt-Ins on Cert Screen'}
+          </div>
         </div>
         <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 shadow-card">
           <div className="flex items-center justify-between text-xs text-slate-500 font-bold uppercase mb-1">

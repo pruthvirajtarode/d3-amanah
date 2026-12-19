@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Download, Layers, Plus, Printer, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Download, Layers, Lock, Plus, Printer, ShieldCheck } from 'lucide-react';
 import { AdminLayout } from '../components/Layout';
 import { useAmanah } from '../context/AmanahContext';
 import { exportToCsv, formatCurrency } from '../lib/domainEngine';
@@ -12,6 +12,8 @@ export const QuotasPoolingPage: React.FC = () => {
 
   const [showNewProg, setShowNewProg] = useState(false);
   const [quotaError, setQuotaError] = useState<string | null>(null);
+  const [quotaSaved, setQuotaSaved] = useState<string | null>(null);
+  const [quotaDrafts, setQuotaDrafts] = useState<Record<string, string>>({});
   const [newProg, setNewProg] = useState({
     name: '',
     country: 'Indonesia',
@@ -38,9 +40,27 @@ export const QuotasPoolingPage: React.FC = () => {
 
   const handleAdjustQuota = (prog: Programme, delta: number) => {
     setQuotaError(null);
+    setQuotaSaved(null);
     const res = updateProgrammeQuota(prog.id, prog.quota_limit + delta);
     if (!res.ok) {
       setQuotaError(res.error || 'Unable to update quota.');
+    }
+  };
+
+  const handleLockCustomQuota = (prog: Programme) => {
+    setQuotaError(null);
+    setQuotaSaved(null);
+    const raw = quotaDrafts[prog.id] ?? String(prog.quota_limit);
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isNaN(parsed) || parsed < 1) {
+      setQuotaError('Please enter a valid positive quota number.');
+      return;
+    }
+    const res = updateProgrammeQuota(prog.id, parsed);
+    if (!res.ok) {
+      setQuotaError(res.error || 'Unable to lock quota.');
+    } else {
+      setQuotaSaved(`Quota for ${prog.name} locked at ${parsed}.`);
     }
   };
 
@@ -79,6 +99,12 @@ export const QuotasPoolingPage: React.FC = () => {
       {quotaError && (
         <div className="mb-4 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
           {quotaError}
+        </div>
+      )}
+      {quotaSaved && (
+        <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{quotaSaved}</span>
         </div>
       )}
 
@@ -158,22 +184,45 @@ export const QuotasPoolingPage: React.FC = () => {
                       </div>
                     </td>
                     <td className="py-3.5">
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleAdjustQuota(prog, -7)}
-                          className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] hover:bg-[#F4F6FB] font-semibold"
-                        >
-                          -7
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleAdjustQuota(prog, 7)}
-                          className="px-2.5 py-1 rounded-lg bg-[#0D113E] text-white font-semibold"
-                        >
-                          +7
-                        </button>
-                      </div>
+                      {prog.shares_per_animal === 7 ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleAdjustQuota(prog, -7)}
+                            className="px-2.5 py-1 rounded-lg border border-[#E2E8F0] hover:bg-[#F4F6FB] font-semibold"
+                          >
+                            -7
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleAdjustQuota(prog, 7)}
+                            className="px-2.5 py-1 rounded-lg bg-[#0D113E] text-white font-semibold"
+                          >
+                            +7
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min={prog.shares_sold}
+                            aria-label={`Quota limit for ${prog.name}`}
+                            value={quotaDrafts[prog.id] ?? String(prog.quota_limit)}
+                            onChange={(e) =>
+                              setQuotaDrafts((prev) => ({ ...prev, [prog.id]: e.target.value }))
+                            }
+                            className="w-20 px-2.5 py-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-[#0D113E] font-mono-code font-bold text-xs focus:outline-none focus:ring-2 focus:ring-[#0D113E]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleLockCustomQuota(prog)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0D113E] hover:bg-[#151B54] text-[#F5C518] font-bold text-xs"
+                          >
+                            <Lock className="w-3 h-3" />
+                            <span>Lock</span>
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );
