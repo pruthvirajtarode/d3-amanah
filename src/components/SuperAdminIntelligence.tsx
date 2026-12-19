@@ -33,6 +33,7 @@ import type { Programme, RoadmapItem, Tenant } from '../types/amanah';
 interface SgDistrictPoint {
   prefix: string;
   district: string;
+  region: string;
   shares: number;
   intensity: 'high' | 'medium' | 'low';
   cx: number;
@@ -40,17 +41,18 @@ interface SgDistrictPoint {
   r: number;
 }
 
-// Geographic coordinates mapped onto a 500x300 Singapore island SVG viewBox
+// Accurate pixel coordinates mapped directly onto the 960x649 Singapore URA Subzones map
 const SG_MAP_DISTRICTS: SgDistrictPoint[] = [
-  { prefix: '73', district: 'Woodlands', shares: 118, intensity: 'high', cx: 208, cy: 62, r: 22 },
-  { prefix: '54', district: 'Sengkang', shares: 132, intensity: 'high', cx: 318, cy: 100, r: 25 },
-  { prefix: '52', district: 'Tampines', shares: 148, intensity: 'high', cx: 386, cy: 134, r: 27 },
-  { prefix: '51', district: 'Pasir Ris', shares: 76, intensity: 'medium', cx: 392, cy: 104, r: 17 },
-  { prefix: '53', district: 'Hougang', shares: 58, intensity: 'low', cx: 315, cy: 132, r: 15 },
-  { prefix: '46', district: 'Bedok', shares: 89, intensity: 'medium', cx: 368, cy: 168, r: 19 },
-  { prefix: '68', district: 'Choa Chu Kang', shares: 94, intensity: 'medium', cx: 152, cy: 112, r: 20 },
-  { prefix: '60', district: 'Jurong East', shares: 64, intensity: 'low', cx: 140, cy: 172, r: 16 },
-  { prefix: '08', district: 'Central / Kampong Gelam', shares: 82, intensity: 'medium', cx: 266, cy: 198, r: 18 },
+  { prefix: '73', district: 'Woodlands', region: 'North Region', shares: 118, intensity: 'high', cx: 380, cy: 84, r: 44 },
+  { prefix: '76', district: 'Yishun', region: 'North Region', shares: 74, intensity: 'medium', cx: 472, cy: 132, r: 34 },
+  { prefix: '54', district: 'Sengkang', region: 'North-East Region', shares: 132, intensity: 'high', cx: 560, cy: 184, r: 48 },
+  { prefix: '51', district: 'Pasir Ris', region: 'East Region', shares: 76, intensity: 'medium', cx: 676, cy: 210, r: 34 },
+  { prefix: '52', district: 'Tampines', region: 'East Region', shares: 148, intensity: 'high', cx: 684, cy: 274, r: 52 },
+  { prefix: '53', district: 'Hougang', region: 'North-East Region', shares: 58, intensity: 'low', cx: 568, cy: 238, r: 30 },
+  { prefix: '46', district: 'Bedok', region: 'East Region', shares: 89, intensity: 'medium', cx: 642, cy: 312, r: 38 },
+  { prefix: '68', district: 'Choa Chu Kang', region: 'West Region', shares: 94, intensity: 'medium', cx: 298, cy: 204, r: 40 },
+  { prefix: '60', district: 'Jurong East', region: 'West Region', shares: 64, intensity: 'low', cx: 286, cy: 312, r: 32 },
+  { prefix: '38', district: 'Geylang / Kallang', region: 'Central Region', shares: 82, intensity: 'medium', cx: 560, cy: 318, r: 36 },
 ];
 
 const COUNTRY_VELOCITY = [
@@ -186,7 +188,8 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
   programmes,
 }) => {
   const { state } = useAmanah();
-  const [selectedDistrict, setSelectedDistrict] = useState<SgDistrictPoint>(SG_MAP_DISTRICTS[2]);
+  const [selectedDistrict, setSelectedDistrict] = useState<SgDistrictPoint>(SG_MAP_DISTRICTS[4]);
+  const [mapStyle, setMapStyle] = useState<'subzones' | 'heatmap'>('subzones');
 
   const memberPassCount = (state.memberPasses || []).length;
 
@@ -297,113 +300,151 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
                 Click any hotspot bubble on Singapore island to inspect anonymized 2-digit prefix demand
               </p>
             </div>
-            <div className="flex items-center gap-2 text-[10px] font-bold shrink-0">
-              <span className="inline-flex items-center gap-1 text-rose-600">
-                <span className="w-2 h-2 rounded-full bg-[#E93A7D]" /> High
-              </span>
-              <span className="inline-flex items-center gap-1 text-[#2563EB]">
-                <span className="w-2 h-2 rounded-full bg-[#2563EB]" /> Med
-              </span>
-              <span className="inline-flex items-center gap-1 text-emerald-600">
-                <span className="w-2 h-2 rounded-full bg-[#10B981]" /> Growing
-              </span>
+            <div className="flex flex-col items-end gap-1.5 shrink-0">
+              <div className="inline-flex rounded-lg bg-[#F4F6FB] border border-[#E2E8F0] p-0.5 text-[10px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setMapStyle('subzones')}
+                  className={`px-2 py-0.5 rounded-md transition-colors ${
+                    mapStyle === 'subzones'
+                      ? 'bg-[#0D113E] text-white'
+                      : 'text-slate-600 hover:text-[#0D113E]'
+                  }`}
+                >
+                  Subzones
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMapStyle('heatmap')}
+                  className={`px-2 py-0.5 rounded-md transition-colors ${
+                    mapStyle === 'heatmap'
+                      ? 'bg-[#0D113E] text-white'
+                      : 'text-slate-600 hover:text-[#0D113E]'
+                  }`}
+                >
+                  Heatmap
+                </button>
+              </div>
+              <div className="flex items-center gap-2 text-[10px] font-bold">
+                <span className="inline-flex items-center gap-1 text-rose-600">
+                  <span className="w-2 h-2 rounded-full bg-[#E93A7D]" /> High
+                </span>
+                <span className="inline-flex items-center gap-1 text-[#2563EB]">
+                  <span className="w-2 h-2 rounded-full bg-[#2563EB]" /> Med
+                </span>
+                <span className="inline-flex items-center gap-1 text-emerald-600">
+                  <span className="w-2 h-2 rounded-full bg-[#10B981]" /> Growing
+                </span>
+              </div>
             </div>
           </div>
 
-          {/* Crisp Vector SVG Map of Singapore Island with Glowing Heat Zones */}
-          <div className="relative rounded-2xl bg-[#F4F7FC] border border-[#E2E8F0] p-2 overflow-hidden">
-            <svg
-              viewBox="0 0 500 280"
-              className="w-full h-56 sm:h-64 select-none"
-              role="img"
-              aria-label="Singapore Postal Sector Demand Heatmap"
-            >
-              <defs>
-                <radialGradient id="heatHigh" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#E93A7D" stopOpacity="0.85" />
-                  <stop offset="55%" stopColor="#F5C518" stopOpacity="0.45" />
-                  <stop offset="100%" stopColor="#F5C518" stopOpacity="0" />
-                </radialGradient>
-                <radialGradient id="heatMed" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#2563EB" stopOpacity="0.75" />
-                  <stop offset="60%" stopColor="#38BDF8" stopOpacity="0.35" />
-                  <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
-                </radialGradient>
-                <radialGradient id="heatLow" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#10B981" stopOpacity="0.7" />
-                  <stop offset="60%" stopColor="#34D399" stopOpacity="0.3" />
-                  <stop offset="100%" stopColor="#34D399" stopOpacity="0" />
-                </radialGradient>
-              </defs>
-
-              {/* Subtle sea grid lines */}
-              <g stroke="#E2E8F0" strokeWidth="0.7" strokeDasharray="3 3">
-                <line x1="0" y1="70" x2="500" y2="70" />
-                <line x1="0" y1="140" x2="500" y2="140" />
-                <line x1="0" y1="210" x2="500" y2="210" />
-                <line x1="125" y1="0" x2="125" y2="280" />
-                <line x1="250" y1="0" x2="250" y2="280" />
-                <line x1="375" y1="0" x2="375" y2="280" />
-              </g>
-
-              {/* Main Singapore Island Silhouette */}
-              <path
-                d="M 64 162 C 74 134, 108 98, 152 72 C 185 52, 218 40, 260 52 C 292 60, 326 68, 362 84 C 398 98, 434 102, 456 120 C 464 132, 450 152, 424 168 C 394 184, 364 196, 330 208 C 296 220, 268 232, 232 226 C 194 220, 156 212, 118 202 C 88 194, 56 184, 64 162 Z"
-                fill="#FFFFFF"
-                stroke="#94A3B8"
-                strokeWidth="2"
+          {/* Accurate Official Singapore URA Subzones Map with Interactive Demand Hotspots */}
+          <div className="relative rounded-2xl bg-[#D8F0FA] border border-[#E2E8F0] p-1.5 overflow-hidden">
+            <div className="relative w-full aspect-[960/649] rounded-xl overflow-hidden bg-[#D8F0FA]">
+              <img
+                src="/singapore-subzones-map.png"
+                alt="Singapore Planning Subzones Map"
+                className={`w-full h-full object-contain transition-all duration-300 select-none ${
+                  mapStyle === 'heatmap' ? 'grayscale opacity-55 contrast-110' : 'opacity-95'
+                }`}
               />
-              {/* Pulau Ubin & Pulau Tekong */}
-              <ellipse cx="388" cy="70" rx="16" ry="7" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.5" />
-              <ellipse cx="440" cy="82" rx="14" ry="10" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.5" />
-              {/* Sentosa */}
-              <ellipse cx="242" cy="242" rx="15" ry="6" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.5" />
+              <svg
+                viewBox="0 0 960 649"
+                className="absolute inset-0 w-full h-full select-none"
+                role="img"
+                aria-label="Singapore Postal Sector Demand Heatmap Overlay"
+              >
+                <defs>
+                  <radialGradient id="heatHigh" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor="#E93A7D" stopOpacity="0.88" />
+                    <stop offset="55%" stopColor="#F5C518" stopOpacity="0.45" />
+                    <stop offset="100%" stopColor="#F5C518" stopOpacity="0" />
+                  </radialGradient>
+                  <radialGradient id="heatMed" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor="#2563EB" stopOpacity="0.78" />
+                    <stop offset="60%" stopColor="#38BDF8" stopOpacity="0.38" />
+                    <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+                  </radialGradient>
+                  <radialGradient id="heatLow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor="#10B981" stopOpacity="0.72" />
+                    <stop offset="60%" stopColor="#34D399" stopOpacity="0.32" />
+                    <stop offset="100%" stopColor="#34D399" stopOpacity="0" />
+                  </radialGradient>
+                </defs>
 
-              {/* District Heat Bubbles */}
-              {SG_MAP_DISTRICTS.map((d) => {
-                const isSelected = selectedDistrict.prefix === d.prefix;
-                const fillGrad =
-                  d.intensity === 'high'
-                    ? 'url(#heatHigh)'
-                    : d.intensity === 'medium'
-                    ? 'url(#heatMed)'
-                    : 'url(#heatLow)';
-                const dotColor =
-                  d.intensity === 'high'
-                    ? '#E93A7D'
-                    : d.intensity === 'medium'
-                    ? '#2563EB'
-                    : '#10B981';
+                {/* District Heat Bubbles & Interactive Pins */}
+                {SG_MAP_DISTRICTS.map((d) => {
+                  const isSelected = selectedDistrict.prefix === d.prefix;
+                  const fillGrad =
+                    d.intensity === 'high'
+                      ? 'url(#heatHigh)'
+                      : d.intensity === 'medium'
+                      ? 'url(#heatMed)'
+                      : 'url(#heatLow)';
+                  const dotColor =
+                    d.intensity === 'high'
+                      ? '#E93A7D'
+                      : d.intensity === 'medium'
+                      ? '#2563EB'
+                      : '#10B981';
 
-                return (
-                  <g
-                    key={d.prefix}
-                    onClick={() => setSelectedDistrict(d)}
-                    className="cursor-pointer"
-                  >
-                    <circle cx={d.cx} cy={d.cy} r={d.r * 1.45} fill={fillGrad} />
-                    <circle
-                      cx={d.cx}
-                      cy={d.cy}
-                      r={isSelected ? 7.5 : 5.5}
-                      fill={dotColor}
-                      stroke="#FFFFFF"
-                      strokeWidth="2"
-                    />
-                    <text
-                      x={d.cx}
-                      y={d.cy - 10}
-                      textAnchor="middle"
-                      fontSize="9.5"
-                      fontWeight="700"
-                      fill="#0D113E"
+                  return (
+                    <g
+                      key={d.prefix}
+                      onClick={() => setSelectedDistrict(d)}
+                      className="cursor-pointer"
                     >
-                      D{d.prefix}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
+                      <circle
+                        cx={d.cx}
+                        cy={d.cy}
+                        r={mapStyle === 'heatmap' ? d.r * 1.65 : d.r * 1.2}
+                        fill={fillGrad}
+                      />
+                      {isSelected && (
+                        <circle
+                          cx={d.cx}
+                          cy={d.cy}
+                          r={18}
+                          fill="none"
+                          stroke="#0D113E"
+                          strokeWidth="3.5"
+                          strokeDasharray="5 4"
+                        />
+                      )}
+                      <circle
+                        cx={d.cx}
+                        cy={d.cy}
+                        r={isSelected ? 12 : 9.5}
+                        fill={dotColor}
+                        stroke="#FFFFFF"
+                        strokeWidth="3"
+                      />
+                      <rect
+                        x={d.cx - 22}
+                        y={d.cy - 34}
+                        width="44"
+                        height="19"
+                        rx="6"
+                        fill={isSelected ? '#0D113E' : 'rgba(13, 17, 62, 0.88)'}
+                        stroke={isSelected ? '#F5C518' : '#FFFFFF'}
+                        strokeWidth={isSelected ? '2' : '1.2'}
+                      />
+                      <text
+                        x={d.cx}
+                        y={d.cy - 21}
+                        textAnchor="middle"
+                        fontSize="11.5"
+                        fontWeight="800"
+                        fill={isSelected ? '#F5C518' : '#FFFFFF'}
+                      >
+                        D{d.prefix}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
 
             {/* Selected District Readout Bar */}
             <div className="mt-2 p-2.5 rounded-xl bg-white border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -412,6 +453,7 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
                   Prefix {selectedDistrict.prefix}
                 </span>
                 <span className="font-bold text-[#0D113E]">{selectedDistrict.district}</span>
+                <span className="text-[11px] text-slate-500">({selectedDistrict.region})</span>
               </div>
               <div className="font-mono-code font-bold text-[#0D113E]">
                 {selectedDistrict.shares} Anonymized Shares ({selectedDistrict.intensity.toUpperCase()} Demand)
