@@ -40,6 +40,7 @@ import {
   SuperAdminMarketIntelligence,
   SuperAdminRoadmapBoard,
 } from '../components/SuperAdminIntelligence';
+import { SuperAdminLeadCrm } from '../components/SuperAdminLeadCrm';
 import { useAmanah } from '../context/AmanahContext';
 import {
   SAAS_FEATURE_CATALOG,
@@ -56,7 +57,8 @@ type SuperTab =
   | 'sub_accounts'
   | 'saas_configurator'
   | 'market_intelligence'
-  | 'd3_roadmap';
+  | 'd3_roadmap'
+  | 'lead_crm';
 
 const PLAN_COLORS: Record<PlanTier, string> = {
   Starter: '#2563EB',
@@ -265,6 +267,7 @@ export const SuperAdminPage: React.FC = () => {
               { id: 'saas_configurator', label: '3. Pricing Matrix (V2)', short: '3. Pricing' },
               { id: 'market_intelligence', label: '4. Market Intelligence', short: '4. Intel' },
               { id: 'd3_roadmap', label: '5. D3 Roadmap', short: '5. Roadmap' },
+              { id: 'lead_crm', label: '6. Lead Finder & CRM', short: '6. Leads' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -1064,6 +1067,7 @@ export const SuperAdminPage: React.FC = () => {
         {/* TAB 5: D3 PRODUCT ROADMAP (TENANT VS D3 SUPER ADMIN)             */}
         {/* ================================================================ */}
         {tab === 'd3_roadmap' && <SuperAdminRoadmapBoard />}
+        {tab === 'lead_crm' && <SuperAdminLeadCrm />}
       </div>
 
       {/* ================================================================== */}

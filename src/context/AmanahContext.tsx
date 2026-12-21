@@ -31,6 +31,7 @@ import type {
   AuditLog,
   AuthSession,
   CertificateRecord,
+  CrmLead,
   DeliveryPortion,
   DeliveryRecord,
   DeliveryZone,
@@ -172,12 +173,16 @@ interface AmanahContextValue {
   issueCertificateForOrder: (orderId: string) => CertificateRecord | null;
   markCertificateDispatched: (certId: string, channel: 'dispatched_whatsapp' | 'dispatched_email') => void;
 
-  // Roadmap, Past Donors & D3 Member Pass
+  // Roadmap, Past Donors, D3 Member Pass & Super Admin Lead Finder CRM
   addRoadmapItem: (input: Omit<RoadmapItem, 'id' | 'created_at'>) => void;
   updateRoadmapStatus: (id: string, status: RoadmapItem['status']) => void;
   deleteRoadmapItem: (id: string) => void;
   importPastDonors: (tenantId: string, records: Omit<PastDonorRecord, 'id' | 'tenant_id' | 'created_at'>[]) => number;
   optInMemberPass: (input: Omit<MemberPassProfile, 'id' | 'pdpa_opt_in_at'>) => MemberPassProfile;
+  addCrmLead: (input: Omit<CrmLead, 'id' | 'created_at'>) => CrmLead;
+  updateCrmLead: (leadId: string, patch: Partial<CrmLead>) => void;
+  deleteCrmLead: (leadId: string) => void;
+  convertLeadToTenant: (leadId: string) => Tenant | null;
 
   // Webhooks
   runWebhookTest: (params: {
@@ -1386,6 +1391,73 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   };
 
+  const addCrmLead = (input: Omit<CrmLead, 'id' | 'created_at'>): CrmLead => {
+    const lead: CrmLead = {
+      ...input,
+      id: `lead-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      created_at: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      crmLeads: [lead, ...(prev.crmLeads || [])],
+      auditLogs: appendAudit(
+        prev,
+        'CRM_LEAD_CREATED',
+        'crm_lead',
+        lead.id,
+        `Added D3 Amanah prospect: ${lead.business_name} (${lead.category}, ${lead.source})`,
+        null
+      ),
+    }));
+    return lead;
+  };
+
+  const updateCrmLead = (leadId: string, patch: Partial<CrmLead>) => {
+    setState((prev) => ({
+      ...prev,
+      crmLeads: (prev.crmLeads || []).map((l) => (l.id === leadId ? { ...l, ...patch } : l)),
+    }));
+  };
+
+  const deleteCrmLead = (leadId: string) => {
+    setState((prev) => ({
+      ...prev,
+      crmLeads: (prev.crmLeads || []).filter((l) => l.id !== leadId),
+    }));
+  };
+
+  const convertLeadToTenant = (leadId: string): Tenant | null => {
+    const lead = (state.crmLeads || []).find((l) => l.id === leadId);
+    if (!lead) return null;
+    if (lead.converted_tenant_id) {
+      return state.tenants.find((t) => t.id === lead.converted_tenant_id) || null;
+    }
+    const slug =
+      lead.business_name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || `sg-agency-${Date.now()}`;
+    const newTenant = createTenant({
+      brand_name: lead.business_name,
+      slug,
+      logo_url: '/d3-logo.png',
+      primary_color: '#0D113E',
+      accent_color: '#F5C518',
+      country: 'SG',
+      currency: 'SGD',
+      paynow_uen: `UEN-${slug.slice(0, 6).toUpperCase()}27`,
+      whatsapp_number: lead.whatsapp_number || '+65 8000 0000',
+      custom_domain:
+        lead.target_tier === 'Starter' ? `${slug}.d3amanah.sg` : `qurban.${slug}.sg`,
+      plan_tier: lead.target_tier,
+    });
+    updateCrmLead(leadId, {
+      stage: 'closed_won',
+      converted_tenant_id: newTenant.id,
+    });
+    return newTenant;
+  };
+
   const runWebhookTest = async (params: {
     tenantId: string;
     rawBody: string;
@@ -1535,6 +1607,10 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         deleteRoadmapItem,
         importPastDonors,
         optInMemberPass,
+        addCrmLead,
+        updateCrmLead,
+        deleteCrmLead,
+        convertLeadToTenant,
         runWebhookTest,
       }}
     >

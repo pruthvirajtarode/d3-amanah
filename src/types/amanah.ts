@@ -328,6 +328,32 @@ export interface MemberPassProfile {
   pdpa_opt_in_at: string;
 }
 
+export type CrmLeadCategory = 'Mosque' | 'Qurban Agency' | 'Umrah / Travel' | 'Charity';
+export type CrmLeadStage =
+  | 'new_lead'
+  | 'contacted'
+  | 'demo_booked'
+  | 'proposal_sent'
+  | 'closed_won';
+
+export interface CrmLead {
+  id: string;
+  business_name: string;
+  category: CrmLeadCategory;
+  contact_name: string;
+  whatsapp_number: string;
+  email: string;
+  district: string;
+  current_setup: string;
+  target_tier: PlanTier;
+  stage: CrmLeadStage;
+  source: 'lead_finder' | 'manual' | 'csv_import';
+  notes: string;
+  next_followup_date?: string;
+  converted_tenant_id?: string;
+  created_at: string;
+}
+
 export interface AmanahState {
   tenants: Tenant[];
   profiles: Profile[];
@@ -345,4 +371,5 @@ export interface AmanahState {
   roadmapItems?: RoadmapItem[];
   pastDonors?: PastDonorRecord[];
   memberPasses?: MemberPassProfile[];
+  crmLeads?: CrmLead[];
 }
