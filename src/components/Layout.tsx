@@ -22,6 +22,8 @@ import {
   X,
 } from 'lucide-react';
 import { useAmanah } from '../context/AmanahContext';
+import { TIER_FEATURE_PRESETS } from '../lib/domainEngine';
+import type { PlanTier } from '../types/amanah';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -30,6 +32,7 @@ interface LayoutProps {
 }
 
 const SIDEBAR_STORAGE_KEY = 'd3_amanah_sidebar_collapsed_v1';
+const DEMO_TIER_STORAGE_KEY = 'd3_amanah_demo_tier_preview_v1';
 
 function getInitials(name?: string): string {
   if (!name) return 'D3';
@@ -54,6 +57,27 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
 
   const isSuperAdmin = session?.role === 'd3_super_admin';
   const isImpersonating = Boolean(session?.impersonatingTenantId);
+  const canToggleDemoTier = isSuperAdmin || session?.role === 'agency_admin';
+
+  const [demoTierPreview, setDemoTierPreview] = useState<PlanTier | null>(() => {
+    try {
+      const saved = sessionStorage.getItem(DEMO_TIER_STORAGE_KEY) as PlanTier | null;
+      return saved && ['Starter', 'Growth', 'Enterprise'].includes(saved) ? saved : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const handleSelectDemoTier = (tier: PlanTier) => {
+    setDemoTierPreview(tier);
+    try {
+      sessionStorage.setItem(DEMO_TIER_STORAGE_KEY, tier);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const activeDisplayTier: PlanTier = demoTierPreview || activeTenant?.plan_tier || 'Enterprise';
 
   useEffect(() => {
     try {
@@ -86,12 +110,15 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
     navigate('/login', { replace: true });
   };
 
-  const features = activeTenant?.enabled_features;
+  const features = demoTierPreview
+    ? TIER_FEATURE_PRESETS[demoTierPreview]
+    : activeTenant?.enabled_features;
   const featureAllowed = (flag?: keyof NonNullable<typeof features>) => {
     if (!flag || !features) return true;
-    if (isSuperAdmin && !isImpersonating) return true;
+    if (isSuperAdmin && !isImpersonating && !demoTierPreview) return true;
     return Boolean(features[flag]);
   };
+  const showAudienceIntelligence = activeDisplayTier !== 'Starter';
 
   const navItems = [
     ...(isSuperAdmin
@@ -112,7 +139,9 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
     ...(featureAllowed('hmac_webhooks')
       ? [{ to: '/admin/integrations', label: 'Webhooks & Sync', icon: Webhook }]
       : []),
-    { to: '/admin/audience', label: 'Audience Intelligence', icon: Sparkles, badge: 'Phase 2' },
+    ...(showAudienceIntelligence
+      ? [{ to: '/admin/audience', label: 'Audience Intelligence', icon: Sparkles, badge: 'Phase 2' }]
+      : []),
     { to: '/admin/settings', label: 'Branding & Team', icon: Settings },
   ];
 
@@ -365,6 +394,36 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {/* Live Tier Demo Switcher (Starter | Growth | Enterprise) */}
+              {canToggleDemoTier && (
+                <div
+                  className="hidden sm:inline-flex items-center rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] p-0.5 text-[11px] font-bold"
+                  title="Switch live workspace preview between Starter, Growth, and Enterprise tiers"
+                >
+                  {(['Starter', 'Growth', 'Enterprise'] as PlanTier[]).map((tier) => {
+                    const isActive = activeDisplayTier === tier;
+                    return (
+                      <button
+                        key={tier}
+                        type="button"
+                        onClick={() => handleSelectDemoTier(tier)}
+                        className={`px-2.5 py-1 rounded-lg transition-all ${
+                          isActive
+                            ? tier === 'Starter'
+                              ? 'bg-slate-700 text-white shadow-xs'
+                              : tier === 'Growth'
+                              ? 'bg-[#2563EB] text-white shadow-xs'
+                              : 'bg-[#0D113E] text-[#F5C518] shadow-xs'
+                            : 'text-slate-600 hover:text-[#0D113E]'
+                        }`}
+                      >
+                        {tier}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               {/* Live Supabase Cloud Status Pill */}
               <span
                 className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold border ${
@@ -509,6 +568,21 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
             </div>
           </div>
         </header>
+
+        {activeDisplayTier === 'Starter' && canToggleDemoTier && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 lg:px-8 py-2 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2 no-print">
+            <span>
+              <strong>Starter Tier Preview:</strong> 1/7 Share Pooling, SG Cold-Chain Dispatch, Farm Partner PWA &amp; Audience Intelligence are locked.
+            </span>
+            <button
+              type="button"
+              onClick={() => handleSelectDemoTier('Growth')}
+              className="px-3 py-1 rounded-lg bg-[#0D113E] text-[#F5C518] hover:bg-[#151B54] text-[11px] font-bold shrink-0"
+            >
+              Preview Growth (S$349/mo) -&gt;
+            </button>
+          </div>
+        )}
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-full overflow-x-hidden">
           {children}
