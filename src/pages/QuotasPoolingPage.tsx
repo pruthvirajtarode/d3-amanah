@@ -6,7 +6,8 @@ import { exportToCsv, formatCurrency } from '../lib/domainEngine';
 import type { Programme, ServiceType, SharePool } from '../types/amanah';
 
 export const QuotasPoolingPage: React.FC = () => {
-  const { state, activeTenant, createProgramme, updateProgrammeQuota } = useAmanah();
+  const { state, activeTenant, createProgramme, updateProgrammeQuota, createSupportTicket } =
+    useAmanah();
   const tenantId = activeTenant?.id || 'tenant-sg-001';
   const currency = activeTenant?.currency || 'SGD';
 
@@ -14,6 +15,7 @@ export const QuotasPoolingPage: React.FC = () => {
   const [quotaError, setQuotaError] = useState<string | null>(null);
   const [quotaSaved, setQuotaSaved] = useState<string | null>(null);
   const [quotaDrafts, setQuotaDrafts] = useState<Record<string, string>>({});
+  const [requestSuperAdminSetup, setRequestSuperAdminSetup] = useState(false);
   const [newProg, setNewProg] = useState({
     name: '',
     country: 'Indonesia',
@@ -64,14 +66,42 @@ export const QuotasPoolingPage: React.FC = () => {
     }
   };
 
+  const autoCodePrefix = useMemo(() => {
+    const tenantShort = (activeTenant?.slug || 'D3A')
+      .replace(/[^a-z0-9]/gi, '')
+      .slice(0, 4)
+      .toUpperCase();
+    const countryShort = (newProg.country || 'SG').replace(/[^a-z]/gi, '').slice(0, 2).toUpperCase();
+    const svcShort = newProg.service_type === 'aqiqah' ? 'AQQ' : 'QRB';
+    return `${tenantShort}_${activeTenant?.country || 'SG'}_${countryShort}_${svcShort}`;
+  }, [activeTenant, newProg.country, newProg.service_type]);
+
   const handleCreateProgramme = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newProg.name.trim()) return;
+    if (requestSuperAdminSetup) {
+      const tkt = createSupportTicket({
+        tenant_id: tenantId,
+        tenant_name: activeTenant?.brand_name || 'Agency',
+        category: 'new_programme',
+        subject: `New Programme Request: ${newProg.name} (${autoCodePrefix})`,
+        details: `Country: ${newProg.country} | Type: ${newProg.service_type} | Shares/Animal: ${newProg.shares_per_animal} | Quota: ${newProg.quota_limit} | Price: ${currency} ${newProg.unit_price}`,
+      });
+      setQuotaSaved(
+        `Sent New Programme request ticket ${tkt.id} to D3 Super Admin with prefix ${autoCodePrefix}_0001.`
+      );
+      setShowNewProg(false);
+      setRequestSuperAdminSetup(false);
+      setNewProg({ ...newProg, name: '' });
+      return;
+    }
     createProgramme({
       ...newProg,
+      code_prefix: autoCodePrefix,
       tenant_id: tenantId,
       is_active: true,
     });
+    setQuotaSaved(`Created ${newProg.name} with auto order code prefix ${autoCodePrefix}_0001.`);
     setShowNewProg(false);
     setNewProg({ ...newProg, name: '' });
   };
@@ -394,6 +424,37 @@ export const QuotasPoolingPage: React.FC = () => {
                   </select>
                 </div>
               </div>
+              {/* Auto-Generated Programme Code Prefix Preview */}
+              <div className="p-3 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <div className="font-bold text-[#0D113E]">Auto-Generated Order Code Prefix</div>
+                  <div className="text-[11px] text-slate-500">
+                    All orders in this programme will be sequentially numbered with this identifier
+                  </div>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-[#0D113E] text-[#F5C518] font-mono-code font-bold text-xs">
+                  {autoCodePrefix}_0001
+                </span>
+              </div>
+
+              {/* Option 1 (Self-Serve Add) vs Option 2 (Notify D3 Super Admin) */}
+              <label className="flex items-start gap-2 p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={requestSuperAdminSetup}
+                  onChange={(e) => setRequestSuperAdminSetup(e.target.checked)}
+                  className="mt-0.5 rounded"
+                />
+                <span>
+                  <strong className="text-[#0D113E]">
+                    Request D3 Super Admin / IT Setup Instead
+                  </strong>
+                  <span className="block text-[11px] text-slate-600">
+                    Tick this to notify D3 Super Admin via Support Ticket if you need new WhatsApp automations or custom storefront config.
+                  </span>
+                </span>
+              </label>
+
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Shares/Animal</label>

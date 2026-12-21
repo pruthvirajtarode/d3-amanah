@@ -49,6 +49,7 @@ import type {
   Profile,
   Programme,
   RoadmapItem,
+  SupportTicket,
   Tenant,
   TenantFeatures,
   UserRole,
@@ -147,6 +148,8 @@ interface AmanahContextValue {
       email: string;
       phone: string;
       beneficiary_names?: string[];
+      delivery_address?: string;
+      delivery_zone?: DeliveryZone;
     }
   ) => void;
   verifyPayment: (paymentId: string) => void;
@@ -173,12 +176,19 @@ interface AmanahContextValue {
   issueCertificateForOrder: (orderId: string) => CertificateRecord | null;
   markCertificateDispatched: (certId: string, channel: 'dispatched_whatsapp' | 'dispatched_email') => void;
 
-  // Roadmap, Past Donors, D3 Member Pass & Super Admin Lead Finder CRM
+  // Roadmap, Past Donors, D3 Member Pass, Support Tickets & Super Admin Lead Finder CRM
   addRoadmapItem: (input: Omit<RoadmapItem, 'id' | 'created_at'>) => void;
+  updateRoadmapItem: (id: string, patch: Partial<RoadmapItem>) => void;
   updateRoadmapStatus: (id: string, status: RoadmapItem['status']) => void;
   deleteRoadmapItem: (id: string) => void;
   importPastDonors: (tenantId: string, records: Omit<PastDonorRecord, 'id' | 'tenant_id' | 'created_at'>[]) => number;
+  updatePastDonor: (id: string, patch: Partial<PastDonorRecord>) => void;
+  deletePastDonor: (id: string) => void;
   optInMemberPass: (input: Omit<MemberPassProfile, 'id' | 'pdpa_opt_in_at'>) => MemberPassProfile;
+  createSupportTicket: (
+    input: Omit<SupportTicket, 'id' | 'status' | 'created_by' | 'created_at'>
+  ) => SupportTicket;
+  updateSupportTicketStatus: (ticketId: string, status: SupportTicket['status']) => void;
   addCrmLead: (input: Omit<CrmLead, 'id' | 'created_at'>) => CrmLead;
   updateCrmLead: (leadId: string, patch: Partial<CrmLead>) => void;
   deleteCrmLead: (leadId: string) => void;
@@ -705,8 +715,16 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     const tenant = state.tenants.find((t) => t.id === input.tenantId);
-    const prefix = tenant?.country === 'MY' ? 'AMN-MY' : 'AMN-SG';
-    const orderRef = `${prefix}-${Math.floor(3000 + Math.random() * 6999)}`;
+    const tenantShort = (tenant?.slug || 'D3A')
+      .replace(/[^a-z0-9]/gi, '')
+      .slice(0, 4)
+      .toUpperCase();
+    const progPrefix =
+      programme.code_prefix ||
+      `${tenantShort}_${tenant?.country || 'SG'}_${programme.country.slice(0, 2).toUpperCase()}`;
+    const existingProgOrderCount = state.orders.filter((o) => o.programme_id === programme.id).length;
+    const seq = String(existingProgOrderCount + 1).padStart(4, '0');
+    const orderRef = `${progPrefix}_${seq}`;
 
     const allocation = enforceQuotaAndAllocateShare({
       programme,
@@ -1336,6 +1354,8 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       email: string;
       phone: string;
       beneficiary_names?: string[];
+      delivery_address?: string;
+      delivery_zone?: DeliveryZone;
     }
   ) => {
     setState((prev) => {
@@ -1348,6 +1368,9 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         patch.beneficiary_names && patch.beneficiary_names.length > 0
           ? patch.beneficiary_names
           : target.beneficiary_names;
+      const nextAddress =
+        patch.delivery_address !== undefined ? patch.delivery_address.trim() : target.delivery_address;
+      const nextZone = patch.delivery_zone || target.delivery_zone;
 
       return {
         ...prev,
@@ -1359,6 +1382,8 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 email: nextEmail,
                 phone: nextPhone,
                 beneficiary_names: nextBeneficiaries,
+                delivery_address: nextAddress,
+                delivery_zone: nextZone,
               }
             : o
         ),
@@ -1367,7 +1392,13 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ),
         deliveries: prev.deliveries.map((d) =>
           d.order_ref === target.order_ref
-            ? { ...d, participant_name: nextName, phone: nextPhone }
+            ? {
+                ...d,
+                participant_name: nextName,
+                phone: nextPhone,
+                address: nextAddress || d.address,
+                zone: nextZone || d.zone,
+              }
             : d
         ),
         certificates: prev.certificates.map((c) =>
@@ -1389,6 +1420,80 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         ),
       };
     });
+  };
+
+  const updateRoadmapItem = (id: string, patch: Partial<RoadmapItem>) => {
+    setState((prev) => {
+      const exists = (prev.roadmapItems || []).some((r) => r.id === id);
+      if (exists) {
+        return {
+          ...prev,
+          roadmapItems: (prev.roadmapItems || []).map((r) => (r.id === id ? { ...r, ...patch } : r)),
+        };
+      }
+      // If editing a seeded item for the first time, persist override into roadmapItems
+      const overrideItem: RoadmapItem = {
+        id,
+        track: patch.track || 'd3_admin',
+        title: patch.title || 'Updated Feature',
+        description: patch.description || '',
+        status: patch.status || 'Phase 2',
+        target_quarter: patch.target_quarter,
+        created_at: new Date().toISOString(),
+      };
+      return {
+        ...prev,
+        roadmapItems: [overrideItem, ...(prev.roadmapItems || [])],
+      };
+    });
+  };
+
+  const updatePastDonor = (id: string, patch: Partial<PastDonorRecord>) => {
+    setState((prev) => ({
+      ...prev,
+      pastDonors: (prev.pastDonors || []).map((d) => (d.id === id ? { ...d, ...patch } : d)),
+    }));
+  };
+
+  const deletePastDonor = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      pastDonors: (prev.pastDonors || []).filter((d) => d.id !== id),
+    }));
+  };
+
+  const createSupportTicket = (
+    input: Omit<SupportTicket, 'id' | 'status' | 'created_by' | 'created_at'>
+  ): SupportTicket => {
+    const ticket: SupportTicket = {
+      ...input,
+      id: `TKT-${Date.now().toString().slice(-5)}`,
+      status: 'open',
+      created_by: session?.email || 'agency@d3amanah.sg',
+      created_at: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      supportTickets: [ticket, ...(prev.supportTickets || [])],
+      auditLogs: appendAudit(
+        prev,
+        'SUPPORT_TICKET_CREATED',
+        'support_ticket',
+        ticket.id,
+        `New ${ticket.category} ticket from ${ticket.tenant_name}: ${ticket.subject}`,
+        ticket.tenant_id
+      ),
+    }));
+    return ticket;
+  };
+
+  const updateSupportTicketStatus = (ticketId: string, status: SupportTicket['status']) => {
+    setState((prev) => ({
+      ...prev,
+      supportTickets: (prev.supportTickets || []).map((t) =>
+        t.id === ticketId ? { ...t, status } : t
+      ),
+    }));
   };
 
   const addCrmLead = (input: Omit<CrmLead, 'id' | 'created_at'>): CrmLead => {
@@ -1603,10 +1708,15 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         issueCertificateForOrder,
         markCertificateDispatched,
         addRoadmapItem,
+        updateRoadmapItem,
         updateRoadmapStatus,
         deleteRoadmapItem,
         importPastDonors,
+        updatePastDonor,
+        deletePastDonor,
         optInMemberPass,
+        createSupportTicket,
+        updateSupportTicketStatus,
         addCrmLead,
         updateCrmLead,
         deleteCrmLead,

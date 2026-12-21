@@ -75,6 +75,7 @@ export const SuperAdminPage: React.FC = () => {
     toggleTenantFeature,
     applyTierPresetToTenant,
     impersonateTenant,
+    updateSupportTicketStatus,
   } = useAmanah();
   const navigate = useNavigate();
 
@@ -437,6 +438,57 @@ export const SuperAdminPage: React.FC = () => {
                         </button>
                       </div>
                     ))}
+                </div>
+              </div>
+            )}
+
+            {/* Live Tenant Support & Upgrade Tickets Queue */}
+            {(state.supportTickets || []).length > 0 && (
+              <div className="rounded-2xl bg-white border border-[#E2E8F0] shadow-card p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-heading font-bold text-base text-[#0D113E]">
+                      Tenant Support, Programme &amp; Add-On Tickets (
+                      {(state.supportTickets || []).filter((t) => t.status !== 'resolved').length} Open)
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Direct requests submitted by agencies for new programmes, brand updates, extra roles, or IT support
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {(state.supportTickets || []).map((tkt) => (
+                    <div
+                      key={tkt.id}
+                      className="p-3.5 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono-code font-bold text-[#0D113E]">{tkt.id}</span>
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-bold uppercase text-[#2563EB]">
+                            {tkt.category.replace(/_/g, ' ')}
+                          </span>
+                          <span className="font-bold text-[#0D113E]">{tkt.tenant_name}</span>
+                        </div>
+                        <div className="font-semibold text-[#0D113E] mt-1">{tkt.subject}</div>
+                        <div className="text-[11px] text-slate-500">{tkt.details}</div>
+                      </div>
+                      <select
+                        value={tkt.status}
+                        onChange={(e) =>
+                          updateSupportTicketStatus(
+                            tkt.id,
+                            e.target.value as 'open' | 'in_progress' | 'resolved'
+                          )
+                        }
+                        className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-xs font-bold text-[#0D113E]"
+                      >
+                        <option value="open">Open</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="resolved">Resolved</option>
+                      </select>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}

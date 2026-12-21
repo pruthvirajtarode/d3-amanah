@@ -8,6 +8,8 @@ import {
   ExternalLink,
   Layers,
   LayoutDashboard,
+  LifeBuoy,
+  Lock,
   LogOut,
   Menu,
   PanelLeftClose,
@@ -142,7 +144,8 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
     ...(showAudienceIntelligence
       ? [{ to: '/admin/audience', label: 'Audience Intelligence', icon: Sparkles, badge: 'Phase 2' }]
       : []),
-    { to: '/admin/settings', label: 'Branding & Team', icon: Settings },
+    { to: '/admin/support', label: 'D3 Support & Add-Ons', icon: LifeBuoy },
+    { to: '/admin/settings', label: 'Team & Agency Info', icon: Settings },
   ];
 
   const renderSidebar = (isCompact: boolean) => (
@@ -274,6 +277,45 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
             </Link>
           )}
         </div>
+
+        {/* Starter Tier Sidebar Upsell Hook: Show What's Included in Growth & Enterprise */}
+        {!isCompact && activeDisplayTier === 'Starter' && (
+          <div className="mt-4 mx-1 p-3 rounded-2xl bg-white/8 border border-[#F5C518]/30 space-y-2">
+            <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-[#F5C518]">
+              <span>Unlock in Growth+</span>
+              <Lock className="w-3 h-3" />
+            </div>
+            <ul className="space-y-1 text-[11px] text-white/75">
+              <li className="flex items-center gap-1.5">
+                <Lock className="w-3 h-3 text-white/45 shrink-0" />
+                <span>1/7 Cow Share Pooling</span>
+              </li>
+              <li className="flex items-center gap-1.5">
+                <Lock className="w-3 h-3 text-white/45 shrink-0" />
+                <span>SG Cold-Chain Route Map</span>
+              </li>
+              <li className="flex items-center gap-1.5">
+                <Lock className="w-3 h-3 text-white/45 shrink-0" />
+                <span>Installable Farm Partner PWA</span>
+              </li>
+              <li className="flex items-center gap-1.5">
+                <Lock className="w-3 h-3 text-white/45 shrink-0" />
+                <span>Audience Intelligence (P2)</span>
+              </li>
+              <li className="flex items-center gap-1.5">
+                <Lock className="w-3 h-3 text-white/45 shrink-0" />
+                <span>Custom Domain &amp; API Sync</span>
+              </li>
+            </ul>
+            <Link
+              to="/admin/support"
+              onClick={() => setMobileOpen(false)}
+              className="block w-full text-center py-1.5 rounded-lg bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-[11px] font-extrabold transition-colors"
+            >
+              Request Growth Upgrade -&gt;
+            </Link>
+          </div>
+        )}
       </nav>
 
       {/* Footer User Card */}

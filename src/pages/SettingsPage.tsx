@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Palette, Pencil, Shield, Trash2, UserPlus, X } from 'lucide-react';
+import { CheckCircle2, Lock, Palette, Pencil, Shield, Trash2, UserPlus, X } from 'lucide-react';
 import { AdminLayout } from '../components/Layout';
 import { useAmanah } from '../context/AmanahContext';
 import type { Currency, UserRole } from '../types/amanah';
@@ -13,7 +13,9 @@ export const SettingsPage: React.FC = () => {
     createTeamMember,
     updateTeamMember,
     deleteTeamMember,
+    createSupportTicket,
   } = useAmanah();
+  const isSuperAdmin = session?.role === 'd3_super_admin';
   const tenantId = activeTenant?.id || 'tenant-sg-001';
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [editMemberDraft, setEditMemberDraft] = useState<{
@@ -86,23 +88,87 @@ export const SettingsPage: React.FC = () => {
       subtitle="Dynamically theme your workspace & storefront, provision role-scoped staff, and review PDPA access logs"
     >
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        {/* White-Label Theme Engine */}
+        {/* White-Label Theme Engine (Super Admin Editable; Read-Only Profile for Tenants) */}
         <div className="xl:col-span-6 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <Palette className="w-5 h-5 text-[#E93A7D]" />
-            <h2 className="font-heading font-bold text-base text-[#0D113E]">
-              White-Label Theme Engine
-            </h2>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Palette className="w-5 h-5 text-[#E93A7D]" />
+              <h2 className="font-heading font-bold text-base text-[#0D113E]">
+                {isSuperAdmin ? 'White-Label Theme Engine (Super Admin)' : 'Agency Branding Profile'}
+              </h2>
+            </div>
+            {!isSuperAdmin && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F4F6FB] border border-[#E2E8F0] text-[10px] font-bold uppercase text-slate-600">
+                <Lock className="w-3 h-3" />
+                Managed by D3 Super Admin
+              </span>
+            )}
           </div>
 
           {brandSaved && (
             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4" />
-              <span>White-label theme applied to Workspace, Storefront, Portal, and Certificates.</span>
+              <span>
+                {isSuperAdmin
+                  ? 'White-label theme applied to Workspace, Storefront, Portal, and Certificates.'
+                  : 'Brand update request ticket sent to D3 Super Admin!'}
+              </span>
             </div>
           )}
 
-          <form onSubmit={handleSaveBranding} className="space-y-3.5">
+          {!isSuperAdmin ? (
+            <div className="space-y-3 text-xs">
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div className="p-3 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0]">
+                  <div className="text-[10px] font-bold uppercase text-slate-500">Business Name</div>
+                  <div className="font-bold text-[#0D113E] mt-0.5">{brandForm.brand_name}</div>
+                </div>
+                <div className="p-3 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0]">
+                  <div className="text-[10px] font-bold uppercase text-slate-500">PayNow UEN &amp; Currency</div>
+                  <div className="font-mono-code font-bold text-[#0D113E] mt-0.5">
+                    {brandForm.paynow_uen} ({brandForm.currency})
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0]">
+                  <div className="text-[10px] font-bold uppercase text-slate-500">WhatsApp Hotline</div>
+                  <div className="font-bold text-[#0D113E] mt-0.5">{brandForm.whatsapp_number}</div>
+                </div>
+                <div className="p-3 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0]">
+                  <div className="text-[10px] font-bold uppercase text-slate-500">Brand Palette</div>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span
+                      className="w-5 h-5 rounded-md border border-slate-300"
+                      style={{ backgroundColor: brandForm.primary_color }}
+                    />
+                    <span className="font-mono-code text-[11px]">{brandForm.primary_color}</span>
+                    <span
+                      className="w-5 h-5 rounded-md border border-slate-300 ml-1"
+                      style={{ backgroundColor: brandForm.accent_color }}
+                    />
+                    <span className="font-mono-code text-[11px]">{brandForm.accent_color}</span>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  createSupportTicket({
+                    tenant_id: tenantId,
+                    tenant_name: activeTenant?.brand_name || 'Agency',
+                    category: 'brand_update',
+                    subject: `Request Brand / Logo / Colour Update for ${brandForm.brand_name}`,
+                    details: 'Agency requested Daredevil Digital Super Admin to update white-label logo, colours, or UEN details.',
+                  });
+                  setBrandSaved(true);
+                  setTimeout(() => setBrandSaved(false), 3500);
+                }}
+                className="px-4 py-2.5 rounded-xl bg-[#0D113E] hover:bg-[#151B54] text-[#F5C518] text-xs font-bold"
+              >
+                Request Brand Update (Notify D3 Super Admin)
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleSaveBranding} className="space-y-3.5">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Agency Brand Name</label>
               <input
@@ -186,9 +252,10 @@ export const SettingsPage: React.FC = () => {
               type="submit"
               className="px-5 py-2.5 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold"
             >
-              Save & Apply Theme
+              Save &amp; Apply Theme
             </button>
           </form>
+          )}
         </div>
 
         {/* Team & Access Creation */}
@@ -234,10 +301,10 @@ export const SettingsPage: React.FC = () => {
               onChange={(e) => setMemberForm({ ...memberForm, role: e.target.value as UserRole })}
               className="px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs bg-white"
             >
-              <option value="agency_admin">Agency Admin</option>
-              <option value="finance_staff">Finance Staff</option>
-              <option value="farm_partner">Farm Partner (PWA)</option>
-              <option value="driver">Cold-Chain Driver</option>
+              <option value="agency_admin">Agency Admin (Included)</option>
+              <option value="farm_partner">Farm Partner PWA (Included)</option>
+              {isSuperAdmin && <option value="finance_staff">Finance Staff (Add-On Role)</option>}
+              {isSuperAdmin && <option value="driver">Cold-Chain Driver (Add-On Role)</option>}
             </select>
             <input
               type="password"

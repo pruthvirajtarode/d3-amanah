@@ -1,11 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
   BarChart3,
+  Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Download,
   Globe,
   MapPin,
   Maximize2,
+  Pencil,
   Plus,
   RotateCcw,
   ShieldCheck,
@@ -1271,23 +1275,56 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
   );
 };
 
+const ROADMAP_QUARTERS = ["Q1'27", "Q2'27", "Q3'27", "Q4'27", "Q1'28", 'Completed'];
+
 export const SuperAdminRoadmapBoard: React.FC = () => {
-  const { state, addRoadmapItem, updateRoadmapStatus, deleteRoadmapItem } = useAmanah();
+  const { state, addRoadmapItem, updateRoadmapItem, deleteRoadmapItem } = useAmanah();
   const [showAdd, setShowAdd] = useState(false);
+  const [quarterFilter, setQuarterFilter] = useState<string>('ALL');
+  const [showCompletedTenant, setShowCompletedTenant] = useState(false);
+  const [showCompletedD3, setShowCompletedD3] = useState(false);
+  const [editingItem, setEditingItem] = useState<RoadmapItem | null>(null);
   const [form, setForm] = useState({
     track: 'tenant' as 'tenant' | 'd3_admin',
     title: '',
     description: '',
     status: 'Phase 2' as RoadmapItem['status'],
+    target_quarter: "Q2'27",
   });
 
   const combinedItems = useMemo(() => {
     const custom = state.roadmapItems || [];
-    return [...custom, ...DEFAULT_ROADMAP_ITEMS];
+    const customMap = new Map(custom.map((c) => [c.id, c]));
+    const mergedSeeded = DEFAULT_ROADMAP_ITEMS.map((seed) => {
+      const override = customMap.get(seed.id);
+      if (override) return override;
+      return {
+        ...seed,
+        target_quarter:
+          seed.target_quarter ||
+          (seed.status === 'Live V1.0'
+            ? 'Completed'
+            : seed.status === 'In Build'
+            ? "Q1'27"
+            : "Q3'27"),
+      };
+    });
+    const pureCustom = custom.filter((c) => !c.id.startsWith('seed-'));
+    return [...pureCustom, ...mergedSeeded];
   }, [state.roadmapItems]);
 
-  const tenantItems = combinedItems.filter((i) => i.track === 'tenant');
-  const d3Items = combinedItems.filter((i) => i.track === 'd3_admin');
+  const filteredItems = useMemo(() => {
+    if (quarterFilter === 'ALL') return combinedItems;
+    return combinedItems.filter((i) => (i.target_quarter || "Q2'27") === quarterFilter);
+  }, [combinedItems, quarterFilter]);
+
+  const tenantItems = filteredItems.filter((i) => i.track === 'tenant');
+  const d3Items = filteredItems.filter((i) => i.track === 'd3_admin');
+
+  const tenantActive = tenantItems.filter((i) => i.status !== 'Live V1.0');
+  const tenantCompleted = tenantItems.filter((i) => i.status === 'Live V1.0');
+  const d3Active = d3Items.filter((i) => i.status !== 'Live V1.0');
+  const d3Completed = d3Items.filter((i) => i.status === 'Live V1.0');
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1297,9 +1334,29 @@ export const SuperAdminRoadmapBoard: React.FC = () => {
       title: form.title.trim(),
       description: form.description.trim(),
       status: form.status,
+      target_quarter: form.target_quarter,
     });
-    setForm({ track: 'tenant', title: '', description: '', status: 'Phase 2' });
+    setForm({
+      track: 'tenant',
+      title: '',
+      description: '',
+      status: 'Phase 2',
+      target_quarter: "Q2'27",
+    });
     setShowAdd(false);
+  };
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingItem) return;
+    updateRoadmapItem(editingItem.id, {
+      track: editingItem.track,
+      title: editingItem.title.trim(),
+      description: editingItem.description.trim(),
+      status: editingItem.status,
+      target_quarter: editingItem.target_quarter,
+    });
+    setEditingItem(null);
   };
 
   const renderCard = (item: RoadmapItem, isCustom: boolean) => (
@@ -1316,38 +1373,39 @@ export const SuperAdminRoadmapBoard: React.FC = () => {
           />
           <span className="text-xs font-bold text-[#0D113E] leading-snug">{item.title}</span>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {isCustom ? (
-            <>
-              <select
-                value={item.status}
-                onChange={(e) => updateRoadmapStatus(item.id, e.target.value as RoadmapItem['status'])}
-                className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white border border-[#E2E8F0] text-[#0D113E]"
-              >
-                <option value="Live V1.0">Live V1.0</option>
-                <option value="In Build">In Build</option>
-                <option value="Phase 2">Phase 2</option>
-                <option value="Phase 3">Phase 3</option>
-              </select>
-              <button
-                type="button"
-                onClick={() => deleteRoadmapItem(item.id)}
-                className="p-1 rounded-lg text-rose-500 hover:bg-rose-50"
-                title="Delete custom rollout"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </>
-          ) : (
-            <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                item.status === 'Live V1.0'
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'bg-white border border-[#E2E8F0] text-slate-600'
-              }`}
-            >
-              {item.status}
+        <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+          {item.target_quarter && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-mono-code font-bold text-[#0D113E]">
+              <Calendar className="w-2.5 h-2.5 text-[#2563EB]" />
+              {item.target_quarter}
             </span>
+          )}
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              item.status === 'Live V1.0'
+                ? 'bg-emerald-50 text-emerald-700'
+                : 'bg-white border border-[#E2E8F0] text-slate-600'
+            }`}
+          >
+            {item.status}
+          </span>
+          <button
+            type="button"
+            onClick={() => setEditingItem({ ...item })}
+            className="p-1 rounded-lg text-slate-500 hover:text-[#0D113E] hover:bg-white"
+            title="Edit feature, status or quarter"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </button>
+          {isCustom && (
+            <button
+              type="button"
+              onClick={() => deleteRoadmapItem(item.id)}
+              className="p-1 rounded-lg text-rose-500 hover:bg-rose-50"
+              title="Delete custom rollout"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
           )}
         </div>
       </div>
@@ -1360,20 +1418,36 @@ export const SuperAdminRoadmapBoard: React.FC = () => {
       <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-heading font-bold text-base text-[#0D113E]">
-            D3 Super Admin Product Rollout Tracker (Live & Editable)
+            D3 Super Admin Product Rollout Tracker (Editable + Quarterly Calendar)
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Add new Tenant SaaS features or D3 Super Admin Intelligence rollouts manually with 2-3 line specs synced to Supabase Cloud.
+            Edit any feature, assign target quarters (Q1&apos;27 to Q1&apos;28), and toggle completed Live V1.0 items to keep the board compact.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowAdd(true)}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold shadow-xs"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add Rollout Feature</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex flex-wrap items-center gap-1 bg-[#F4F6FB] border border-[#E2E8F0] rounded-xl p-1 text-[11px] font-bold">
+            {['ALL', ...ROADMAP_QUARTERS].map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => setQuarterFilter(q)}
+                className={`px-2 py-1 rounded-lg transition-colors ${
+                  quarterFilter === q ? 'bg-[#0D113E] text-[#F5C518]' : 'text-slate-600 hover:text-[#0D113E]'
+                }`}
+              >
+                {q === 'ALL' ? 'All Qtrs' : q}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAdd(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold shadow-xs"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Rollout Feature</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
@@ -1385,12 +1459,34 @@ export const SuperAdminRoadmapBoard: React.FC = () => {
                 Part A: Client Agency Rollouts
               </span>
               <h3 className="font-heading font-bold text-base text-[#0D113E]">
-                SaaS Features for Tenants ({tenantItems.length})
+                SaaS Features for Tenants ({tenantActive.length} Upcoming | {tenantCompleted.length} Live)
               </h3>
             </div>
           </div>
+
+          {tenantCompleted.length > 0 && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowCompletedTenant((prev) => !prev)}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-bold text-emerald-800 hover:bg-emerald-50"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  Completed / Live V1.0 Features ({tenantCompleted.length})
+                </span>
+                {showCompletedTenant ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              </button>
+              {showCompletedTenant && (
+                <div className="p-3 pt-0 space-y-2">
+                  {tenantCompleted.map((item) => renderCard(item, !item.id.startsWith('seed-')))}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="space-y-2.5">
-            {tenantItems.map((item) => renderCard(item, !item.id.startsWith('seed-')))}
+            {tenantActive.map((item) => renderCard(item, !item.id.startsWith('seed-')))}
           </div>
         </div>
 
@@ -1402,15 +1498,131 @@ export const SuperAdminRoadmapBoard: React.FC = () => {
                 Part B: Daredevil Digital Internal Cloud
               </span>
               <h3 className="font-heading font-bold text-base text-[#0D113E]">
-                D3 Super Admin Features ({d3Items.length})
+                D3 Super Admin Features ({d3Active.length} Upcoming | {d3Completed.length} Live)
               </h3>
             </div>
           </div>
+
+          {d3Completed.length > 0 && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowCompletedD3((prev) => !prev)}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-bold text-emerald-800 hover:bg-emerald-50"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  Completed / Live V1.0 Features ({d3Completed.length})
+                </span>
+                {showCompletedD3 ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              </button>
+              {showCompletedD3 && (
+                <div className="p-3 pt-0 space-y-2">
+                  {d3Completed.map((item) => renderCard(item, !item.id.startsWith('seed-')))}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="space-y-2.5">
-            {d3Items.map((item) => renderCard(item, !item.id.startsWith('seed-')))}
+            {d3Active.map((item) => renderCard(item, !item.id.startsWith('seed-')))}
           </div>
         </div>
       </div>
+
+      {/* Edit Roadmap Item Modal */}
+      {editingItem && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0D113E]/60 flex items-center justify-center p-4"
+          onClick={() => setEditingItem(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-lg p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-heading font-bold text-lg text-[#0D113E] mb-3">
+              Edit Rollout Feature &amp; Target Quarter
+            </h3>
+            <form onSubmit={handleSaveEdit} className="space-y-3.5">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Status</label>
+                  <select
+                    value={editingItem.status}
+                    onChange={(e) =>
+                      setEditingItem({
+                        ...editingItem,
+                        status: e.target.value as RoadmapItem['status'],
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm bg-white"
+                  >
+                    <option value="Live V1.0">Live V1.0 (Completed)</option>
+                    <option value="In Build">In Build</option>
+                    <option value="Phase 2">Phase 2</option>
+                    <option value="Phase 3">Phase 3</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Target Quarter
+                  </label>
+                  <select
+                    value={editingItem.target_quarter || "Q2'27"}
+                    onChange={(e) =>
+                      setEditingItem({ ...editingItem, target_quarter: e.target.value })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm bg-white"
+                  >
+                    {ROADMAP_QUARTERS.map((q) => (
+                      <option key={q} value={q}>
+                        {q}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Title</label>
+                <input
+                  type="text"
+                  required
+                  value={editingItem.title}
+                  onChange={(e) => setEditingItem({ ...editingItem, title: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  2-3 Line Description
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={editingItem.description}
+                  onChange={(e) => setEditingItem({ ...editingItem, description: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+                <button
+                  type="button"
+                  onClick={() => setEditingItem(null)}
+                  className="px-4 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Add Manual Rollout Feature Modal */}
       {showAdd && (
@@ -1423,7 +1635,7 @@ export const SuperAdminRoadmapBoard: React.FC = () => {
               Visible only to D3 Super Admin and synced live to your Supabase cloud workspace.
             </p>
             <form onSubmit={handleAdd} className="space-y-3.5">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Track</label>
                   <select
@@ -1433,8 +1645,8 @@ export const SuperAdminRoadmapBoard: React.FC = () => {
                     }
                     className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm bg-white"
                   >
-                    <option value="tenant">SaaS Feature for Tenants</option>
-                    <option value="d3_admin">D3 Super Admin Feature</option>
+                    <option value="tenant">Tenant SaaS</option>
+                    <option value="d3_admin">D3 Admin</option>
                   </select>
                 </div>
                 <div>
@@ -1450,6 +1662,20 @@ export const SuperAdminRoadmapBoard: React.FC = () => {
                     <option value="In Build">In Build</option>
                     <option value="Phase 2">Phase 2</option>
                     <option value="Phase 3">Phase 3</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Quarter</label>
+                  <select
+                    value={form.target_quarter}
+                    onChange={(e) => setForm({ ...form, target_quarter: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm bg-white"
+                  >
+                    {ROADMAP_QUARTERS.map((q) => (
+                      <option key={q} value={q}>
+                        {q}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

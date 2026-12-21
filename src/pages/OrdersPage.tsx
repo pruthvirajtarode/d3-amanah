@@ -9,6 +9,7 @@ import {
   Plus,
   Search,
   ShoppingBag,
+  Trash2,
   Upload,
   Users,
   Wallet,
@@ -49,6 +50,8 @@ export const OrdersPage: React.FC = () => {
     updateOrderParticipant,
     resolveException,
     importPastDonors,
+    updatePastDonor,
+    deletePastDonor,
   } = useAmanah();
   const tenantId = activeTenant?.id || 'tenant-sg-001';
   const currency = activeTenant?.currency || 'SGD';
@@ -56,16 +59,21 @@ export const OrdersPage: React.FC = () => {
   const [view, setView] = useState<'orders' | 'participants'>('orders');
   const [query, setQuery] = useState('');
   const [showCreate, setShowCreate] = useState(false);
+  const [showCsvGuide, setShowCsvGuide] = useState(false);
+  const [showNameMatches, setShowNameMatches] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [editingOrder, setEditingOrder] = useState<{
-    orderId: string;
+    orderId?: string;
+    pastDonorId?: string;
     orderRef: string;
     participant_name: string;
     email: string;
     phone: string;
     beneficiariesCsv: string;
+    delivery_address: string;
+    delivery_zone: DeliveryZone;
   } | null>(null);
 
   const tenantProgrammes = useMemo(
@@ -115,6 +123,7 @@ export const OrdersPage: React.FC = () => {
         totalShares: number;
         totalSpent: number;
         orderRefs: string[];
+        pastDonorId?: string;
       }
     >();
     allTenantOrders.forEach((o) => {
@@ -152,6 +161,7 @@ export const OrdersPage: React.FC = () => {
             totalShares: 0,
             totalSpent: 0,
             orderRefs: [pd.last_program ? `Past: ${pd.last_program}` : 'Imported Past Donor'],
+            pastDonorId: pd.id,
           });
         }
       });
@@ -499,16 +509,14 @@ export const OrdersPage: React.FC = () => {
 
           <div className="flex flex-wrap items-center gap-2">
             {view === 'participants' && (
-              <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E2E8F0] bg-[#F4F6FB] hover:bg-slate-200/70 text-[#0D113E] text-xs font-bold cursor-pointer">
+              <button
+                type="button"
+                onClick={() => setShowCsvGuide(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#E2E8F0] bg-[#F4F6FB] hover:bg-slate-200/70 text-[#0D113E] text-xs font-bold"
+              >
                 <Upload className="w-3.5 h-3.5 text-[#2563EB]" />
                 <span>Import Past Donors CSV</span>
-                <input
-                  type="file"
-                  accept=".csv,text/csv"
-                  onChange={handlePastDonorCsvUpload}
-                  className="hidden"
-                />
-              </label>
+              </button>
             )}
             <button
               type="button"
@@ -574,6 +582,8 @@ export const OrdersPage: React.FC = () => {
                                 email: ord.email,
                                 phone: ord.phone,
                                 beneficiariesCsv: ord.beneficiary_names.join(', '),
+                                delivery_address: ord.delivery_address || '',
+                                delivery_zone: ord.delivery_zone || 'East',
                               })
                             }
                             className="p-1 rounded-md text-slate-400 hover:text-[#0D113E] hover:bg-slate-100"
@@ -670,15 +680,14 @@ export const OrdersPage: React.FC = () => {
                       </td>
                       <td className="py-3">
                         <div className="flex items-center gap-1.5">
-                          {p.orderRefs.length > 0 && (
-                            <button
-                              type="button"
-                              title="Edit participant name & contact"
-                              onClick={() => {
-                                const matchingOrd = allTenantOrders.find(
-                                  (o) => o.order_ref === p.orderRefs[0]
-                                );
-                                if (!matchingOrd) return;
+                          <button
+                            type="button"
+                            title="Edit participant name, contact & address"
+                            onClick={() => {
+                              const matchingOrd = allTenantOrders.find(
+                                (o) => o.order_ref === p.orderRefs[0]
+                              );
+                              if (matchingOrd) {
                                 setEditingOrder({
                                   orderId: matchingOrd.id,
                                   orderRef: matchingOrd.order_ref,
@@ -686,12 +695,38 @@ export const OrdersPage: React.FC = () => {
                                   email: matchingOrd.email,
                                   phone: matchingOrd.phone,
                                   beneficiariesCsv: matchingOrd.beneficiary_names.join(', '),
+                                  delivery_address: matchingOrd.delivery_address || '',
+                                  delivery_zone: matchingOrd.delivery_zone || 'East',
                                 });
+                              } else if (p.pastDonorId) {
+                                setEditingOrder({
+                                  pastDonorId: p.pastDonorId,
+                                  orderRef: 'Imported Past Donor',
+                                  participant_name: p.name,
+                                  email: p.email,
+                                  phone: p.phone,
+                                  beneficiariesCsv: p.name,
+                                  delivery_address: '',
+                                  delivery_zone: 'East',
+                                });
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-100 text-[#0D113E] text-[11px] font-bold"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            <span>Edit</span>
+                          </button>
+                          {p.pastDonorId && (
+                            <button
+                              type="button"
+                              title="Remove imported past donor"
+                              onClick={() => {
+                                deletePastDonor(p.pastDonorId!);
+                                setToast(`Removed imported past donor ${p.name}.`);
                               }}
-                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-100 text-[#0D113E] text-[11px] font-bold"
+                              className="p-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-rose-50 text-rose-600"
                             >
-                              <Pencil className="w-3 h-3" />
-                              <span>Edit</span>
+                              <Trash2 className="w-3 h-3" />
                             </button>
                           )}
                           <button
@@ -738,12 +773,23 @@ export const OrdersPage: React.FC = () => {
                   .split(',')
                   .map((s) => s.trim())
                   .filter(Boolean);
-                updateOrderParticipant(editingOrder.orderId, {
-                  participant_name: editingOrder.participant_name,
-                  email: editingOrder.email,
-                  phone: editingOrder.phone,
-                  beneficiary_names: bens.length > 0 ? bens : [editingOrder.participant_name],
-                });
+                if (editingOrder.orderId) {
+                  updateOrderParticipant(editingOrder.orderId, {
+                    participant_name: editingOrder.participant_name,
+                    email: editingOrder.email,
+                    phone: editingOrder.phone,
+                    beneficiary_names: bens.length > 0 ? bens : [editingOrder.participant_name],
+                    delivery_address: editingOrder.delivery_address,
+                    delivery_zone: editingOrder.delivery_zone,
+                  });
+                } else if (editingOrder.pastDonorId) {
+                  updatePastDonor(editingOrder.pastDonorId, {
+                    name: editingOrder.participant_name,
+                    email: editingOrder.email,
+                    phone: editingOrder.phone,
+                    last_niyah: bens.join(', ') || editingOrder.participant_name,
+                  });
+                }
                 setToast(`Updated participant details for ${editingOrder.orderRef}.`);
                 setEditingOrder(null);
               }}
@@ -798,6 +844,53 @@ export const OrdersPage: React.FC = () => {
                   />
                 </div>
               </div>
+              {editingOrder.orderId && (
+                <div className="grid sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      SG Delivery Address
+                    </label>
+                    <input
+                      type="text"
+                      value={editingOrder.delivery_address}
+                      onChange={(e) => {
+                        const nextAddr = e.target.value;
+                        const detected = detectSingaporeZone(nextAddr);
+                        setEditingOrder({
+                          ...editingOrder,
+                          delivery_address: nextAddr,
+                          delivery_zone: detected ? detected.zone : editingOrder.delivery_zone,
+                        });
+                      }}
+                      placeholder="469B Sengkang West Way, Singapore 792469"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      SG Zone
+                    </label>
+                    <select
+                      value={editingOrder.delivery_zone}
+                      onChange={(e) =>
+                        setEditingOrder({
+                          ...editingOrder,
+                          delivery_zone: e.target.value as DeliveryZone,
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm bg-white"
+                    >
+                      <option value="North-East">North-East</option>
+                      <option value="East">East</option>
+                      <option value="West">West</option>
+                      <option value="North">North</option>
+                      <option value="Central">Central</option>
+                      <option value="South">South</option>
+                      <option value="Overseas">Overseas</option>
+                    </select>
+                  </div>
+                </div>
+              )}
               <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
                 <button
                   type="button"
@@ -814,6 +907,109 @@ export const OrdersPage: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Meta-Style Past Donor CSV Upload Guide Modal */}
+      {showCsvGuide && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0D113E]/60 flex items-center justify-center p-4"
+          onClick={() => setShowCsvGuide(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="font-heading font-bold text-lg text-[#0D113E]">
+                  Prepare &amp; Import Your Past Donor List (CSV)
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Format your Excel/CSV with these 5 columns so D3 Amanah auto-matches returning buyers and generates 1-tap Pre-Fill Links.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  exportToCsv(
+                    'd3-amanah-past-donors-template.csv',
+                    ['name', 'phone', 'email', 'last_program', 'last_niyah'],
+                    [
+                      ['Ahmad Zaki bin Salleh', '+65 9123 4567', 'ahmad.zaki@example.sg', 'Indonesia 1/7 Cow 2026', 'Ahmad Zaki bin Salleh'],
+                      ['Siti Nurhaliza binte Omar', '+65 8812 9900', 'siti.omar@example.sg', 'Australia Whole Sheep 2026', 'Siti Nurhaliza binte Omar'],
+                    ]
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] hover:bg-slate-200/70 text-[#0D113E] text-xs font-bold shrink-0"
+              >
+                <Download className="w-3.5 h-3.5 text-[#2563EB]" />
+                <span>Download Template</span>
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-[#E2E8F0] overflow-hidden text-xs">
+              <table className="w-full text-left">
+                <thead className="bg-[#F4F6FB] text-slate-600">
+                  <tr>
+                    <th className="px-3 py-2 font-bold">Column Header</th>
+                    <th className="px-3 py-2 font-bold">Format Rule</th>
+                    <th className="px-3 py-2 font-bold">Example</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  <tr>
+                    <td className="px-3 py-2 font-mono-code font-bold text-[#0D113E]">name</td>
+                    <td className="px-3 py-2 text-slate-600">Full participant name (required)</td>
+                    <td className="px-3 py-2 text-slate-500">Ahmad Zaki bin Salleh</td>
+                  </tr>
+                  <tr>
+                    <td className="px-3 py-2 font-mono-code font-bold text-[#0D113E]">phone</td>
+                    <td className="px-3 py-2 text-slate-600">Include +65 country code</td>
+                    <td className="px-3 py-2 font-mono-code text-slate-500">+65 9123 4567</td>
+                  </tr>
+                  <tr>
+                    <td className="px-3 py-2 font-mono-code font-bold text-[#0D113E]">email</td>
+                    <td className="px-3 py-2 text-slate-600">Valid email address</td>
+                    <td className="px-3 py-2 text-slate-500">ahmad@example.sg</td>
+                  </tr>
+                  <tr>
+                    <td className="px-3 py-2 font-mono-code font-bold text-[#0D113E]">last_program</td>
+                    <td className="px-3 py-2 text-slate-600">Previous year package</td>
+                    <td className="px-3 py-2 text-slate-500">Indonesia 1/7 Cow 2026</td>
+                  </tr>
+                  <tr>
+                    <td className="px-3 py-2 font-mono-code font-bold text-[#0D113E]">last_niyah</td>
+                    <td className="px-3 py-2 text-slate-600">Beneficiary Niyah name(s)</td>
+                    <td className="px-3 py-2 text-slate-500">Ahmad Zaki bin Salleh</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0]">
+              <button
+                type="button"
+                onClick={() => setShowCsvGuide(false)}
+                className="px-4 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <label className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold cursor-pointer">
+                <Upload className="w-4 h-4" />
+                <span>Select CSV File &amp; Import</span>
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={(ev) => {
+                    handlePastDonorCsvUpload(ev);
+                    setShowCsvGuide(false);
+                  }}
+                  className="hidden"
+                />
+              </label>
+            </div>
           </div>
         </div>
       )}
@@ -846,17 +1042,65 @@ export const OrdersPage: React.FC = () => {
                 </select>
               </div>
               <div className="grid sm:grid-cols-2 gap-3">
-                <div>
+                <div className="relative">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Participant Name
+                    Participant Name (Auto-matches existing DB)
                   </label>
                   <input
                     type="text"
                     required
                     value={form.participantName}
-                    onChange={(e) => setForm({ ...form, participantName: e.target.value })}
+                    onFocus={() => setShowNameMatches(true)}
+                    onBlur={() => setTimeout(() => setShowNameMatches(false), 180)}
+                    onChange={(e) => {
+                      setForm({ ...form, participantName: e.target.value });
+                      setShowNameMatches(true);
+                    }}
+                    placeholder="Type name to search existing participants..."
                     className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
                   />
+                  {showNameMatches && form.participantName.trim().length >= 2 && (() => {
+                    const needle = form.participantName.trim().toLowerCase();
+                    const matches = participantsList
+                      .filter(
+                        (p) =>
+                          p.name.toLowerCase().includes(needle) ||
+                          p.email.toLowerCase().includes(needle) ||
+                          p.phone.toLowerCase().includes(needle)
+                      )
+                      .slice(0, 5);
+                    if (matches.length === 0) return null;
+                    return (
+                      <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white rounded-xl border border-[#E2E8F0] shadow-xl overflow-hidden">
+                        <div className="px-2.5 py-1 bg-[#F4F6FB] text-[10px] font-bold uppercase text-slate-500">
+                          Existing Database Matches (Click to Auto-Fill)
+                        </div>
+                        {matches.map((m) => (
+                          <button
+                            key={`${m.name}-${m.email}`}
+                            type="button"
+                            onMouseDown={(ev) => {
+                              ev.preventDefault();
+                              setForm((prev) => ({
+                                ...prev,
+                                participantName: m.name,
+                                email: m.email,
+                                phone: m.phone,
+                                beneficiariesCsv: prev.beneficiariesCsv || m.name,
+                              }));
+                              setShowNameMatches(false);
+                            }}
+                            className="w-full text-left px-3 py-2 hover:bg-[#F4F6FB] border-t border-[#E2E8F0]/60 text-xs"
+                          >
+                            <div className="font-bold text-[#0D113E]">{m.name}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {m.email} | {m.phone}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">

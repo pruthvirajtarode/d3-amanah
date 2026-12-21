@@ -83,6 +83,7 @@ export interface Programme {
   id: string;
   tenant_id: string;
   name: string;
+  code_prefix?: string;
   country: string;
   service_type: ServiceType;
   animal_type: 'Cow' | 'Sheep' | 'Goat' | 'Buffalo' | 'Aid Pack';
@@ -303,6 +304,7 @@ export interface RoadmapItem {
   title: string;
   description: string;
   status: 'Live V1.0' | 'In Build' | 'Phase 2' | 'Phase 3';
+  target_quarter?: string;
   created_at: string;
 }
 
@@ -354,6 +356,18 @@ export interface CrmLead {
   created_at: string;
 }
 
+export interface SupportTicket {
+  id: string;
+  tenant_id: string;
+  tenant_name: string;
+  category: 'new_programme' | 'addon_upgrade' | 'brand_update' | 'role_access' | 'technical_support';
+  subject: string;
+  details: string;
+  status: 'open' | 'in_progress' | 'resolved';
+  created_by: string;
+  created_at: string;
+}
+
 export interface AmanahState {
   tenants: Tenant[];
   profiles: Profile[];
@@ -372,4 +386,5 @@ export interface AmanahState {
   pastDonors?: PastDonorRecord[];
   memberPasses?: MemberPassProfile[];
   crmLeads?: CrmLead[];
+  supportTickets?: SupportTicket[];
 }

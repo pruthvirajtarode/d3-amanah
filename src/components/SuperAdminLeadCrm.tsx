@@ -168,7 +168,9 @@ export const SuperAdminLeadCrm: React.FC<{ onConverted?: (tenantName: string) =>
     const matches = SG_DISCOVERY_DIRECTORY.filter((p) => {
       const catOk = finderCategory === 'ALL' || p.category === finderCategory;
       const regOk =
-        finderRegion === 'ALL' || p.district.toLowerCase().includes(finderRegion.toLowerCase());
+        finderRegion === 'ALL' ||
+        p.district.toLowerCase().startsWith(`${finderRegion.toLowerCase()} (`) ||
+        p.district.toLowerCase() === finderRegion.toLowerCase();
       const kwOk =
         !q ||
         p.business_name.toLowerCase().includes(q) ||
