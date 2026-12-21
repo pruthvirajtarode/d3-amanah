@@ -261,10 +261,10 @@ describe('D3 Amanah Automated Quality, Security & Domain Suite', () => {
       </AmanahProvider>
     );
 
-    // Login as MY agency admin -> tenant isolates to nurul-iman-my
+    // Login as second SG agency admin -> tenant isolates to al-falah-sg
     fireEvent.click(screen.getByText('Login MY'));
     expect(screen.getByTestId('role').textContent).toBe('agency_admin');
-    expect(screen.getByTestId('tenant').textContent).toBe('nurul-iman-my');
+    expect(screen.getByTestId('tenant').textContent).toBe('al-falah-sg');
 
     // Login as SG Farm Partner and trigger 7-share batch slaughter
     fireEvent.click(screen.getByText('Login Farm'));

@@ -423,7 +423,6 @@ export const LoginPage: React.FC = () => {
                   {[
                     { label: 'D3 Super Admin', dot: '#0D113E', onClick: () => handleDemoLaunch('usr-super-01') },
                     { label: 'Agency Admin (SG)', dot: '#2563EB', onClick: () => handleDemoLaunch('usr-sg-admin-01') },
-                    { label: 'Agency Admin (MY)', dot: '#E93A7D', onClick: () => handleDemoLaunch('usr-my-admin-01') },
                     { label: 'Farm PWA', dot: '#10B981', onClick: () => handleDemoLaunch('usr-sg-farm-01') },
                     { label: 'Participant', dot: '#F5C518', onClick: () => handleDemoParticipant('AMN-SG-2701') },
                   ].map((item) => (

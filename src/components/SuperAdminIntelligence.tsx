@@ -33,6 +33,7 @@ import {
 } from 'recharts';
 import { jsPDF } from 'jspdf';
 import { useAmanah } from '../context/AmanahContext';
+import { calculateCommunityCharityStock, formatCurrency } from '../lib/domainEngine';
 import type { Programme, RoadmapItem, Tenant } from '../types/amanah';
 
 interface SgDistrictPoint {
@@ -582,6 +583,79 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
   );
 
   const memberPassCount = (state.memberPasses || []).length;
+  const [timeframe, setTimeframe] = useState<'all' | '30d' | '90d' | 'qurban_1448'>('all');
+
+  const filteredOrders = useMemo(() => {
+    const now = Date.now();
+    return state.orders.filter((o) => {
+      if (o.status === 'cancelled' || o.status === 'refunded') return false;
+      if (timeframe === 'all') return true;
+      if (timeframe === 'qurban_1448') return o.service_type === 'qurban';
+      const created = new Date(o.created_at).getTime();
+      if (Number.isNaN(created)) return true;
+      const days = (now - created) / (1000 * 60 * 60 * 24);
+      return timeframe === '30d' ? days <= 30 : days <= 90;
+    });
+  }, [state.orders, timeframe]);
+
+  const allTenantStats = useMemo(() => {
+    const totalRevenue = filteredOrders.reduce((s, o) => s + o.total_amount, 0);
+    const uniqueParticipantKeys = new Set(
+      filteredOrders.map(
+        (o) => `${o.email.trim().toLowerCase()}|${o.phone.replace(/\D/g, '')}`
+      )
+    );
+    const charityStock = calculateCommunityCharityStock(filteredOrders, programmes);
+
+    const rankedTenants = tenants
+      .map((t) => {
+        const tOrders = filteredOrders.filter((o) => o.tenant_id === t.id);
+        const tRev = tOrders.reduce((s, o) => s + o.total_amount, 0);
+        const tUnique = new Set(
+          tOrders.map((o) => `${o.email.trim().toLowerCase()}|${o.phone.replace(/\D/g, '')}`)
+        ).size;
+        const tProgs = programmes.filter((p) => p.tenant_id === t.id);
+        const sold = tProgs.reduce((s, p) => s + p.shares_sold, 0);
+        const cap = tProgs.reduce((s, p) => s + p.quota_limit, 0);
+        return {
+          tenant: t,
+          revenue: tRev,
+          ordersCount: tOrders.length,
+          uniqueParticipants: tUnique,
+          sharesSold: sold,
+          quotaCap: cap,
+        };
+      })
+      .sort((a, b) => b.revenue - a.revenue);
+
+    // Participant Intelligence demographics from D3 Member Pass opt-ins
+    const passes = state.memberPasses || [];
+    const ageCounts: Record<string, number> = {
+      '18-24': 0,
+      '25-34': 0,
+      '35-44': 0,
+      '45-54': 0,
+      '55+': 0,
+    };
+    const stageCounts: Record<string, number> = {};
+    const sectorCounts: Record<string, number> = {};
+    passes.forEach((p) => {
+      ageCounts[p.age_band] = (ageCounts[p.age_band] || 0) + 1;
+      stageCounts[p.life_stage] = (stageCounts[p.life_stage] || 0) + 1;
+      sectorCounts[p.sector] = (sectorCounts[p.sector] || 0) + 1;
+    });
+
+    return {
+      totalRevenue,
+      uniqueParticipants: uniqueParticipantKeys.size,
+      totalOrders: filteredOrders.length,
+      charityStock,
+      rankedTenants,
+      ageData: Object.entries(ageCounts).map(([band, count]) => ({ band, count })),
+      stageData: Object.entries(stageCounts).sort((a, b) => b[1] - a[1]),
+      sectorData: Object.entries(sectorCounts).sort((a, b) => b[1] - a[1]),
+    };
+  }, [filteredOrders, programmes, tenants, state.memberPasses]);
 
   const handleExportStateOfQurbanPdf = () => {
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
@@ -611,7 +685,7 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
 
   return (
     <div className="space-y-6">
-      {/* Privacy & Export Header */}
+      {/* Privacy, Timeframe & Export Header */}
       <div className="bg-[#0D113E] text-white rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-elevated">
         <div>
           <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#F5C518] mb-1">
@@ -619,20 +693,247 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
             <span>PDPA Anonymized Telemetry (Super Admin Only)</span>
           </div>
           <h2 className="font-heading font-extrabold text-lg">
-            Singapore & Malaysia Qurban Market Intelligence
+            Singapore Qurban Market &amp; Participant Intelligence
           </h2>
           <p className="text-xs text-white/75 mt-0.5">
-            Aggregated Singapore district heatmap, country velocity, basket sizing, D3 Member Pass opt-ins, and tenant upgrade leads.
+            All-tenant revenue ranking, unique participants, SG community charity stock, district heatmap, and D3 Member Pass demographics.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleExportStateOfQurbanPdf}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold shrink-0"
-        >
-          <Download className="w-4 h-4" />
-          <span>Export &quot;State of SG Qurban&quot; PDF</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-xl bg-white/10 p-1 text-[11px] font-bold">
+            {(
+              [
+                { id: 'all', label: 'All Time' },
+                { id: '30d', label: '30D' },
+                { id: '90d', label: '90D' },
+                { id: 'qurban_1448', label: 'Qurban 1448H' },
+              ] as const
+            ).map((tf) => (
+              <button
+                key={tf.id}
+                type="button"
+                onClick={() => setTimeframe(tf.id)}
+                className={`px-2.5 py-1.5 rounded-lg transition-colors ${
+                  timeframe === tf.id
+                    ? 'bg-[#F5C518] text-[#0D113E]'
+                    : 'text-white/80 hover:text-white'
+                }`}
+              >
+                {tf.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={handleExportStateOfQurbanPdf}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold shrink-0"
+          >
+            <Download className="w-4 h-4" />
+            <span>Export &quot;State of SG Qurban&quot; PDF</span>
+          </button>
+        </div>
+      </div>
+
+      {/* All-Tenant Core Performance & Community Charity Stock KPIs (Filtered by Timeframe) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 shadow-card">
+          <div className="text-[11px] font-bold text-slate-500 uppercase mb-1">
+            All-Tenant Revenue Generated
+          </div>
+          <div className="font-heading font-extrabold text-2xl text-[#0D113E]">
+            {formatCurrency(allTenantStats.totalRevenue, 'SGD')}
+          </div>
+          <div className="text-[11px] text-emerald-600 font-semibold mt-0.5">
+            Across {tenants.length} Provisioned Agencies
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 shadow-card">
+          <div className="text-[11px] font-bold text-slate-500 uppercase mb-1">
+            All-Tenant Unique Participants
+          </div>
+          <div className="font-heading font-extrabold text-2xl text-[#2563EB]">
+            {allTenantStats.uniqueParticipants}
+          </div>
+          <div className="text-[11px] text-slate-500 mt-0.5">
+            Deduplicated by email + phone hash
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 shadow-card">
+          <div className="text-[11px] font-bold text-slate-500 uppercase mb-1">
+            All-Tenant Orders Generated
+          </div>
+          <div className="font-heading font-extrabold text-2xl text-[#0D113E]">
+            {allTenantStats.totalOrders}
+          </div>
+          <div className="text-[11px] text-slate-500 mt-0.5">
+            Active non-cancelled bookings
+          </div>
+        </div>
+        <div className="bg-emerald-50/70 rounded-2xl border border-emerald-200 p-4 shadow-card">
+          <div className="text-[11px] font-bold text-emerald-800 uppercase mb-1">
+            SG Community Charity Meat Stock
+          </div>
+          <div className="font-heading font-extrabold text-2xl text-emerald-900">
+            {allTenantStats.charityStock.totalOneThirdPortions} x 1/3
+          </div>
+          <div className="text-[11px] text-emerald-700 font-semibold mt-0.5">
+            = {allTenantStats.charityStock.wholeCarcassEquivalent} Whole Carcasses for Charity
+          </div>
+        </div>
+      </div>
+
+      {/* Ranked Tenants by Revenue + Participant Intelligence (Age / Life Stage / Sector) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <div className="xl:col-span-7 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 className="font-heading font-bold text-base text-[#0D113E]">
+                Ranked Tenants by Revenue
+              </h3>
+              <p className="text-xs text-slate-500">
+                Live agency leaderboard sorted by GMV revenue within the selected timeframe
+              </p>
+            </div>
+            <span className="px-2.5 py-1 rounded-full bg-[#F4F6FB] text-[#0D113E] text-[10px] font-bold uppercase">
+              {allTenantStats.rankedTenants.length} Agencies Ranked
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#E2E8F0] text-slate-500">
+                  <th className="pb-2 font-semibold">Rank</th>
+                  <th className="pb-2 font-semibold">Agency / Plan</th>
+                  <th className="pb-2 font-semibold">Status</th>
+                  <th className="pb-2 font-semibold">Orders</th>
+                  <th className="pb-2 font-semibold">Unique Buyers</th>
+                  <th className="pb-2 font-semibold text-right">Revenue (SGD)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {allTenantStats.rankedTenants.map((row, idx) => (
+                  <tr key={row.tenant.id} className="hover:bg-[#F8FAFC]">
+                    <td className="py-2.5 pr-2">
+                      <span
+                        className={`inline-flex items-center justify-center w-6 h-6 rounded-lg font-mono-code font-extrabold text-[11px] ${
+                          idx === 0
+                            ? 'bg-[#F5C518] text-[#0D113E]'
+                            : 'bg-[#F4F6FB] text-[#0D113E]'
+                        }`}
+                      >
+                        #{idx + 1}
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-2">
+                      <div className="font-bold text-[#0D113E]">{row.tenant.brand_name}</div>
+                      <div className="text-[10px] text-slate-500">{row.tenant.plan_tier} Plan</div>
+                    </td>
+                    <td className="py-2.5 pr-2">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                          row.tenant.is_active
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-rose-50 text-rose-700'
+                        }`}
+                      >
+                        {row.tenant.is_active ? 'Active' : 'Suspended'}
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-2 font-mono-code font-bold text-[#0D113E]">
+                      {row.ordersCount}
+                    </td>
+                    <td className="py-2.5 pr-2 font-mono-code font-bold text-[#2563EB]">
+                      {row.uniqueParticipants}
+                    </td>
+                    <td className="py-2.5 text-right font-mono-code font-extrabold text-[#0D113E]">
+                      {formatCurrency(row.revenue, 'SGD')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Participant Intelligence (Age Band, Life Stage, Sector from D3 Member Pass Opt-Ins) */}
+        <div className="xl:col-span-5 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 space-y-4">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="font-heading font-bold text-base text-[#0D113E]">
+                Participant Intelligence (D3 Member Pass)
+              </h3>
+              <p className="text-xs text-slate-500">
+                First-party PDPA-consented Age Band, Life Stage &amp; Sector segmentation
+              </p>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold shrink-0">
+              {memberPassCount} Opt-Ins
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Age Segmentation
+            </div>
+            {allTenantStats.ageData.map((row) => {
+              const pct =
+                memberPassCount === 0 ? 0 : Math.round((row.count / memberPassCount) * 100);
+              return (
+                <div key={row.band} className="space-y-1">
+                  <div className="flex justify-between text-xs">
+                    <span className="font-semibold text-[#0D113E]">{row.band} yrs</span>
+                    <span className="font-mono-code text-slate-600">
+                      {row.count} ({pct}%)
+                    </span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-[#F4F6FB] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#0D113E]"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#E2E8F0] text-xs">
+            <div>
+              <div className="text-[10px] font-bold uppercase text-slate-500 mb-1.5">
+                Top Life Stages
+              </div>
+              {allTenantStats.stageData.length === 0 ? (
+                <div className="text-[11px] text-slate-400">Awaiting opt-ins</div>
+              ) : (
+                <div className="space-y-1">
+                  {allTenantStats.stageData.slice(0, 3).map(([stage, count]) => (
+                    <div key={stage} className="flex justify-between">
+                      <span className="text-slate-700 font-medium">{stage}</span>
+                      <span className="font-mono-code font-bold text-[#0D113E]">{count}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div>
+              <div className="text-[10px] font-bold uppercase text-slate-500 mb-1.5">
+                Top Sectors
+              </div>
+              {allTenantStats.sectorData.length === 0 ? (
+                <div className="text-[11px] text-slate-400">Awaiting opt-ins</div>
+              ) : (
+                <div className="space-y-1">
+                  {allTenantStats.sectorData.slice(0, 3).map(([sec, count]) => (
+                    <div key={sec} className="flex justify-between">
+                      <span className="text-slate-700 font-medium">{sec}</span>
+                      <span className="font-mono-code font-bold text-[#2563EB]">{count}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Top 4 Telemetry KPIs */}

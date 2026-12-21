@@ -35,7 +35,12 @@ import {
 import { AdminLayout } from '../components/Layout';
 import { AnimatedCounter } from '../components/AnimatedCounter';
 import { useAmanah } from '../context/AmanahContext';
-import { daysSinceDate, exportToCsv, formatCurrency } from '../lib/domainEngine';
+import {
+  calculateCommunityCharityStock,
+  daysSinceDate,
+  exportToCsv,
+  formatCurrency,
+} from '../lib/domainEngine';
 
 type DashboardTab = 'overview' | 'finance' | 'farm';
 
@@ -211,6 +216,11 @@ export const AdminDashboardPage: React.FC = () => {
         status: l.health_status,
       })),
     [tenantLivestock]
+  );
+
+  const charityStock = useMemo(
+    () => calculateCommunityCharityStock(tenantOrders, tenantProgrammes),
+    [tenantOrders, tenantProgrammes]
   );
 
   // Sparkline micro-series for KPI cards
@@ -621,6 +631,52 @@ export const AdminDashboardPage: React.FC = () => {
                     </div>
                   );
                 })}
+              </div>
+
+              {/* Community Charity Meat Stock Pool (1/3 & 2/3 Retained Portions) */}
+              <div className="mt-5 pt-4 border-t border-[#E2E8F0]">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                  <div>
+                    <h3 className="font-heading font-bold text-xs uppercase tracking-wider text-[#0D113E]">
+                      SG Community Charity Meat Stock (Retained 1/3 &amp; 2/3 Portions)
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Auto-calculated from SG doorstep orders where participants take 1/3 or 2/3 and donate the balance
+                    </p>
+                  </div>
+                  <div className="px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-mono-code font-bold">
+                    {charityStock.totalOneThirdPortions} x 1/3 Portions ({charityStock.wholeCarcassEquivalent} Carcasses)
+                  </div>
+                </div>
+                {charityStock.byProgramme.length === 0 ? (
+                  <div className="p-3 rounded-xl bg-[#F4F6FB] text-xs text-slate-500">
+                    No SG partial-delivery charity portions retained yet.
+                  </div>
+                ) : (
+                  <div className="grid sm:grid-cols-2 gap-2.5">
+                    {charityStock.byProgramme.map((item) => (
+                      <div
+                        key={item.programmeId}
+                        className="p-3 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-[#0D113E] truncate">{item.programmeName}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {item.contributingOrders} SG order(s) donating back to community
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="font-mono-code font-extrabold text-[#0D113E]">
+                            {item.oneThirdPortions} x 1/3
+                          </div>
+                          <div className="text-[10px] font-bold text-emerald-700">
+                            = {item.wholeCarcassEquivalent} {item.animalType}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 

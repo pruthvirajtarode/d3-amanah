@@ -616,3 +616,68 @@ export function detectSingaporeZone(
 
   return null;
 }
+
+export interface CharityStockItem {
+  programmeId: string;
+  programmeName: string;
+  animalType: string;
+  oneThirdPortions: number;
+  wholeCarcassEquivalent: number;
+  contributingOrders: number;
+}
+
+export interface CommunityCharityStockSummary {
+  totalOneThirdPortions: number;
+  wholeCarcassEquivalent: number;
+  contributingOrders: number;
+  byProgramme: CharityStockItem[];
+}
+
+/**
+ * Calculates community charity meat stock retained by Singapore agencies from
+ * SG doorstep delivery orders:
+ * - sg_two_thirds (participant takes 2/3) -> agency keeps 1/3 for community charity
+ * - sg_one_third  (participant takes 1/3) -> agency keeps 2/3 for community charity
+ */
+export function calculateCommunityCharityStock(
+  orders: Order[],
+  programmes: Programme[]
+): CommunityCharityStockSummary {
+  const map = new Map<string, CharityStockItem>();
+  let totalOneThirdPortions = 0;
+  let contributingOrders = 0;
+
+  for (const ord of orders) {
+    if (ord.status === 'cancelled' || ord.status === 'refunded') continue;
+    let thirdsRetainedPerUnit = 0;
+    if (ord.delivery_portion === 'sg_two_thirds') thirdsRetainedPerUnit = 1;
+    else if (ord.delivery_portion === 'sg_one_third') thirdsRetainedPerUnit = 2;
+    if (thirdsRetainedPerUnit === 0) continue;
+
+    const retainedThirds = thirdsRetainedPerUnit * Math.max(1, ord.quantity);
+    totalOneThirdPortions += retainedThirds;
+    contributingOrders += 1;
+
+    const prog = programmes.find((p) => p.id === ord.programme_id);
+    const key = ord.programme_id;
+    const prev = map.get(key) || {
+      programmeId: key,
+      programmeName: prog?.name || ord.programme_id,
+      animalType: prog?.animal_type || 'Sheep',
+      oneThirdPortions: 0,
+      wholeCarcassEquivalent: 0,
+      contributingOrders: 0,
+    };
+    prev.oneThirdPortions += retainedThirds;
+    prev.wholeCarcassEquivalent = Number((prev.oneThirdPortions / 3).toFixed(2));
+    prev.contributingOrders += 1;
+    map.set(key, prev);
+  }
+
+  return {
+    totalOneThirdPortions,
+    wholeCarcassEquivalent: Number((totalOneThirdPortions / 3).toFixed(2)),
+    contributingOrders,
+    byProgramme: Array.from(map.values()).sort((a, b) => b.oneThirdPortions - a.oneThirdPortions),
+  };
+}

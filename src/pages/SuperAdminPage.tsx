@@ -316,7 +316,10 @@ export const SuperAdminPage: React.FC = () => {
                 </div>
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <span className="text-xs text-[#F5C518] font-semibold">
-                    {kpis.activeAgencies} Active Sub-Accounts
+                    {kpis.activeAgencies} Active
+                    {state.tenants.length - kpis.activeAgencies > 0
+                      ? ` | ${state.tenants.length - kpis.activeAgencies} Suspended`
+                      : ' Sub-Accounts'}
                   </span>
                   <div className="w-16 h-7">
                     <ResponsiveContainer width="100%" height="100%">
@@ -348,7 +351,7 @@ export const SuperAdminPage: React.FC = () => {
                   <AnimatedCounter value={kpis.totalGmvSgdEquiv} prefix="S$" decimals={2} />
                 </div>
                 <div className="text-[11px] text-emerald-600 font-semibold mt-1">
-                  Consolidated SG & MY Volume
+                  Singapore Phase 1 Live Volume
                 </div>
               </div>
 
@@ -396,6 +399,44 @@ export const SuperAdminPage: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            {/* Suspended Sub-Accounts Alert Panel (Always Visible When Any Tenant Is Suspended) */}
+            {state.tenants.some((t) => !t.is_active) && (
+              <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-extrabold uppercase tracking-wider text-rose-700">
+                    Suspended Agencies ({state.tenants.filter((t) => !t.is_active).length})
+                  </div>
+                  <span className="text-[11px] text-rose-600 font-medium">
+                    Excluded from Active MRR until reactivated
+                  </span>
+                </div>
+                <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                  {state.tenants
+                    .filter((t) => !t.is_active)
+                    .map((t) => (
+                      <div
+                        key={t.id}
+                        className="p-3 rounded-xl bg-white border border-rose-200 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-[#0D113E] truncate">{t.brand_name}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {t.plan_tier} | S${t.monthly_fee_sgd}/mo paused
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleTenantActive(t.id)}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0"
+                        >
+                          Reactivate
+                        </button>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
 
             {/* GHL-Style SaaS Breakdown Row: Stacked MRR by Plan + Customers by Plan Pie */}
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">

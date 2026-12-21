@@ -15,6 +15,7 @@ import {
   Settings,
   ShoppingBag,
   Smartphone,
+  Sparkles,
   Truck,
   UserCheck,
   Webhook,
@@ -111,6 +112,7 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
     ...(featureAllowed('hmac_webhooks')
       ? [{ to: '/admin/integrations', label: 'Webhooks & Sync', icon: Webhook }]
       : []),
+    { to: '/admin/audience', label: 'Audience Intelligence', icon: Sparkles, badge: 'Phase 2' },
     { to: '/admin/settings', label: 'Branding & Team', icon: Settings },
   ];
 
@@ -201,7 +203,16 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
               }
             >
               <Icon className="w-4 h-4 shrink-0" />
-              {!isCompact && <span className="truncate">{item.label}</span>}
+              {!isCompact && (
+                <span className="truncate flex-1 flex items-center justify-between gap-1.5">
+                  <span className="truncate">{item.label}</span>
+                  {'badge' in item && item.badge && (
+                    <span className="px-1.5 py-0.5 rounded bg-[#F5C518]/20 text-[#F5C518] text-[9px] font-extrabold uppercase tracking-wider shrink-0">
+                      {item.badge}
+                    </span>
+                  )}
+                </span>
+              )}
             </NavLink>
           );
         })}

@@ -16,6 +16,7 @@ import { PublicStorefrontPage } from './pages/PublicStorefrontPage';
 import { ParticipantPortalPage } from './pages/ParticipantPortalPage';
 import { IntegrationsPage } from './pages/IntegrationsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { AudienceIntelligencePage } from './pages/AudienceIntelligencePage';
 
 export const AppRoutes: React.FC = () => {
   return (
@@ -97,6 +98,14 @@ export const AppRoutes: React.FC = () => {
         element={
           <RoleGuard allowedRoles={['d3_super_admin', 'agency_admin']}>
             <SettingsPage />
+          </RoleGuard>
+        }
+      />
+      <Route
+        path="/admin/audience"
+        element={
+          <RoleGuard allowedRoles={['d3_super_admin', 'agency_admin', 'finance_staff']}>
+            <AudienceIntelligencePage />
           </RoleGuard>
         }
       />
