@@ -166,8 +166,12 @@ export const FarmPwaPage: React.FC = () => {
       <header className="sticky top-0 z-20 bg-[#0D113E] text-white px-4 py-3.5 shadow-elevated">
         <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-white p-1 flex items-center justify-center shrink-0">
-              <img src="/d3-logo.png" alt="D3 Amanah" className="w-full h-full object-contain" />
+            <div className="h-9 rounded-xl bg-white px-2.5 py-1 flex items-center justify-center shrink-0">
+              <img
+                src="/d3-amanah-logo.png"
+                alt="D3 Amanah"
+                className="h-full w-auto object-contain"
+              />
             </div>
             <div className="min-w-0">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#F5C518]">

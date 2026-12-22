@@ -189,24 +189,14 @@ export const LoginPage: React.FC = () => {
             <div className="p-6 sm:p-8">
               {/* Brand Header Lockup */}
               <div className="flex items-center justify-between gap-3 mb-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-10 rounded-xl bg-white border border-[#E2E8F0] shadow-xs p-1 flex items-center justify-center shrink-0">
-                    <img
-                      src="/d3-logo.png"
-                      alt="D3 Amanah"
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
-                  <div>
-                    <div className="font-heading font-extrabold text-sm text-[#0D113E] tracking-tight leading-tight">
-                      D3 Amanah
-                    </div>
-                    <div className="text-[11px] font-semibold text-amber-600 tracking-wide">
-                      Operations SaaS
-                    </div>
-                  </div>
+                <div className="h-11 rounded-xl bg-white border border-[#E2E8F0] shadow-xs px-3 py-1.5 flex items-center justify-center">
+                  <img
+                    src="/d3-amanah-logo.png"
+                    alt="D3 Amanah Islamic Operations Cloud by Daredevil Digital"
+                    className="h-full w-auto object-contain"
+                  />
                 </div>
-                <span className="px-2.5 py-1 rounded-full bg-[#F4F6FB] border border-[#E2E8F0] text-[10px] font-bold uppercase tracking-widest text-[#0D113E]">
+                <span className="px-2.5 py-1 rounded-full bg-[#F4F6FB] border border-[#E2E8F0] text-[10px] font-bold uppercase tracking-widest text-[#0D113E] shrink-0">
                   1448H
                 </span>
               </div>

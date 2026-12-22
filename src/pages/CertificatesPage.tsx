@@ -203,9 +203,13 @@ export const CertificatesPage: React.FC = () => {
                 >
                   <div className="flex items-center gap-3">
                     <img
-                      src={activeTenant?.logo_url || '/d3-logo.png'}
+                      src={
+                        !activeTenant?.logo_url || activeTenant.logo_url === '/d3-logo.png'
+                          ? '/d3-amanah-logo.png'
+                          : activeTenant.logo_url
+                      }
                       alt={activeTenant?.brand_name}
-                      className="w-12 h-11 rounded-xl bg-white p-1 object-contain shadow-xs"
+                      className="h-11 w-auto max-w-[165px] rounded-xl bg-white px-2.5 py-1.5 object-contain shadow-xs"
                     />
                     <div>
                       <div className="font-heading font-bold text-base">

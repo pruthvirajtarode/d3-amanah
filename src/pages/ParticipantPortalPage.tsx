@@ -92,9 +92,13 @@ export const ParticipantPortalPage: React.FC = () => {
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src={activeTenant?.logo_url || '/d3-logo.png'}
+              src={
+                !activeTenant?.logo_url || activeTenant.logo_url === '/d3-logo.png'
+                  ? '/d3-amanah-logo.png'
+                  : activeTenant.logo_url
+              }
               alt={activeTenant?.brand_name}
-              className="w-11 h-10 rounded-xl bg-white p-1 object-contain shrink-0 shadow-xs"
+              className="h-10 w-auto max-w-[155px] rounded-xl bg-white px-2.5 py-1.5 object-contain shrink-0 shadow-xs"
             />
             <div className="min-w-0">
               <div className="font-heading font-bold text-sm sm:text-base truncate">

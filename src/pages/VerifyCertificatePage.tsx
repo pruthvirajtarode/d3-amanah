@@ -21,9 +21,13 @@ export const VerifyCertificatePage: React.FC = () => {
         >
           <div className="flex items-center gap-3">
             <img
-              src={tenant?.logo_url || '/d3-logo.png'}
+              src={
+                !tenant?.logo_url || tenant.logo_url === '/d3-logo.png'
+                  ? '/d3-amanah-logo.png'
+                  : tenant.logo_url
+              }
               alt={tenant?.brand_name || 'D3 Amanah'}
-              className="w-11 h-10 rounded-xl bg-white p-1 object-contain shadow-xs"
+              className="h-10 w-auto max-w-[155px] rounded-xl bg-white px-2.5 py-1.5 object-contain shadow-xs"
             />
             <div>
               <div className="font-heading font-bold text-base">

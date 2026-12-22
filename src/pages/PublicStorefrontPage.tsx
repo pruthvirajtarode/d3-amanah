@@ -129,9 +129,13 @@ export const PublicStorefrontPage: React.FC = () => {
         <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src={tenant.logo_url || '/d3-logo.png'}
+              src={
+                !tenant.logo_url || tenant.logo_url === '/d3-logo.png'
+                  ? '/d3-amanah-logo.png'
+                  : tenant.logo_url
+              }
               alt={tenant.brand_name}
-              className="w-12 h-11 rounded-xl bg-white p-1 object-contain shrink-0 shadow-xs"
+              className="h-11 w-auto max-w-[165px] rounded-xl bg-white px-2.5 py-1.5 object-contain shrink-0 shadow-xs"
             />
             <div className="min-w-0">
               <h1 className="font-heading font-extrabold text-base sm:text-lg truncate">

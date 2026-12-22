@@ -161,27 +161,45 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
       >
         <Link
           to={isSuperAdmin && !isImpersonating ? '/super-admin' : '/admin'}
-          className="flex items-center gap-3 min-w-0"
+          className="flex items-center gap-2.5 min-w-0 flex-1"
           title={activeTenant?.brand_name || 'D3 Amanah'}
         >
-          <div className="w-10 h-10 rounded-xl overflow-hidden shadow-sm ring-1 ring-white/25 shrink-0 bg-white p-1 flex items-center justify-center">
-            <img
-              src={activeTenant?.logo_url || '/d3-logo.png'}
-              alt="D3 Amanah Logo"
-              className="w-full h-full object-contain"
-            />
-          </div>
-          {!isCompact && (
-            <div className="min-w-0">
-              <div className="font-heading font-bold text-sm tracking-tight text-white truncate">
-                {isSuperAdmin && !isImpersonating
-                  ? 'D3 Amanah Cloud'
-                  : activeTenant?.brand_name || 'D3 Amanah'}
+          {isCompact ? (
+            <div className="w-10 h-10 rounded-xl overflow-hidden shadow-sm ring-1 ring-white/25 shrink-0 bg-white p-1 flex items-center justify-center">
+              <img
+                src="/d3-logo.png"
+                alt="D3 Amanah"
+                className="w-full h-full object-contain"
+              />
+            </div>
+          ) : isSuperAdmin && !isImpersonating ? (
+            <div className="rounded-xl bg-white px-2.5 py-1.5 shadow-sm ring-1 ring-white/20 max-w-[178px]">
+              <img
+                src="/d3-amanah-logo.png"
+                alt="D3 Amanah Islamic Operations Cloud by Daredevil Digital"
+                className="w-full h-auto object-contain"
+              />
+            </div>
+          ) : (
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="h-10 rounded-xl overflow-hidden shadow-sm ring-1 ring-white/25 shrink-0 bg-white px-2 py-1 flex items-center justify-center">
+                <img
+                  src={
+                    !activeTenant?.logo_url || activeTenant.logo_url === '/d3-logo.png'
+                      ? '/d3-amanah-logo.png'
+                      : activeTenant.logo_url
+                  }
+                  alt="D3 Amanah Logo"
+                  className="h-full w-auto max-w-[110px] object-contain"
+                />
               </div>
-              <div className="text-[11px] text-white/60 truncate">
-                {isSuperAdmin && !isImpersonating
-                  ? 'Daredevil Digital SaaS'
-                  : `Qurban 1448H | ${activeTenant?.currency || 'SGD'}`}
+              <div className="min-w-0">
+                <div className="font-heading font-bold text-xs tracking-tight text-white truncate">
+                  {activeTenant?.brand_name || 'D3 Amanah'}
+                </div>
+                <div className="text-[10px] text-white/65 truncate">
+                  Qurban 1448H | {activeTenant?.currency || 'SGD'}
+                </div>
               </div>
             </div>
           )}
