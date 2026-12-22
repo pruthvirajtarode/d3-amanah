@@ -301,7 +301,8 @@ describe('D3 Amanah Automated Quality, Security & Domain Suite', () => {
     expect(indexHtml).toContain('application/ld+json');
     expect(indexHtml).toContain('SoftwareApplication');
     expect(indexHtml).toContain('site.webmanifest');
-    expect(indexHtml).toContain('/d3-logo.png');
+    expect(indexHtml).toContain('/d3-amanah-favicon.png');
+    expect(indexHtml).toContain('/d3-amanah-logo.png');
 
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'public/site.webmanifest'), 'utf8'));
     expect(manifest.short_name).toBe('D3 Amanah');

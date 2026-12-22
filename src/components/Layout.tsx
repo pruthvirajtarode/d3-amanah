@@ -165,9 +165,9 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
           title={activeTenant?.brand_name || 'D3 Amanah'}
         >
           {isCompact ? (
-            <div className="w-10 h-10 rounded-xl overflow-hidden shadow-sm ring-1 ring-white/25 shrink-0 bg-white p-1 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl overflow-hidden shadow-sm ring-1 ring-white/25 shrink-0 bg-white p-0.5 flex items-center justify-center">
               <img
-                src="/d3-logo.png"
+                src="/d3-amanah-icon.png"
                 alt="D3 Amanah"
                 className="w-full h-full object-contain"
               />

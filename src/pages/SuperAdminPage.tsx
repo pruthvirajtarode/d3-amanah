@@ -879,7 +879,7 @@ export const SuperAdminPage: React.FC = () => {
                         <div className="flex items-center gap-3 min-w-0">
                           <div className="w-12 h-12 rounded-xl overflow-hidden shrink-0 bg-white p-1 border border-[#E2E8F0] shadow-xs flex items-center justify-center">
                             <img
-                              src={tenant.logo_url || '/d3-logo.png'}
+                              src={!tenant.logo_url || tenant.logo_url === '/d3-logo.png' ? '/d3-amanah-icon.png' : tenant.logo_url}
                               alt={tenant.brand_name}
                               className="w-full h-full object-contain"
                             />
