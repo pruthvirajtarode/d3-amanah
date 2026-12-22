@@ -189,7 +189,7 @@ export const LoginPage: React.FC = () => {
             <div className="p-6 sm:p-8">
               {/* Brand Header Lockup */}
               <div className="flex items-center justify-between gap-3 mb-6">
-                <div className="h-11 rounded-xl bg-white border border-[#E2E8F0] shadow-xs px-3 py-1.5 flex items-center justify-center">
+                <div className="h-12 rounded-xl bg-white border border-[#E2E8F0] shadow-xs px-2.5 py-1 flex items-center justify-center">
                   <img
                     src="/d3-amanah-logo.png"
                     alt="D3 Amanah Islamic Operations Cloud by Daredevil Digital"
