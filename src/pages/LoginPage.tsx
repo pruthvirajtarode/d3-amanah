@@ -127,12 +127,12 @@ export const LoginPage: React.FC = () => {
         />
 
         <div className="relative z-10 max-w-lg w-full text-center flex flex-col items-center">
-          {/* Centerpiece Crisp White D3 Logo */}
-          <div className="w-32 h-32 sm:w-36 sm:h-36 rounded-3xl bg-white p-4 shadow-2xl ring-4 ring-white/15 flex items-center justify-center mb-7">
+          {/* Centerpiece Official Approved D3 Amanah Horizontal Logo */}
+          <div className="w-full max-w-[340px] sm:max-w-[390px] rounded-2xl bg-white px-5 py-4 shadow-2xl ring-4 ring-white/15 flex items-center justify-center mb-6">
             <img
-              src="/d3-logo.png"
-              alt="Daredevil Digital D3 Amanah"
-              className="w-full h-full object-contain"
+              src="/d3-amanah-logo.png"
+              alt="D3 Amanah Islamic Operations Cloud by Daredevil Digital"
+              className="w-full h-auto object-contain"
             />
           </div>
 
