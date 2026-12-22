@@ -5,16 +5,18 @@ import {
   CalendarCheck,
   Camera,
   CheckCircle2,
+  ClipboardCheck,
   Download,
-  HeartPulse,
   Layers,
   LogOut,
   QrCode,
   Scale,
+  ShieldCheck,
   Smartphone,
+  UserCheck,
 } from 'lucide-react';
 import { useAmanah } from '../context/AmanahContext';
-import type { HealthStatus, Livestock } from '../types/amanah';
+import type { Livestock } from '../types/amanah';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -28,7 +30,6 @@ export const FarmPwaPage: React.FC = () => {
     activeTenant,
     signOut,
     updateLivestockWeight,
-    updateLivestockHealth,
     updateLivestockRfid,
     addLivestockMedia,
     confirmLivestockSlaughter,
@@ -36,17 +37,17 @@ export const FarmPwaPage: React.FC = () => {
   } = useAmanah();
   const navigate = useNavigate();
 
-  const [tab, setTab] = useState<'animals' | 'batches'>('animals');
+  const [tab, setTab] = useState<'batches' | 'pending' | 'completed'>('batches');
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstallBanner, setShowInstallBanner] = useState(true);
   const [activeAction, setActiveAction] = useState<{
     animal: Livestock;
-    type: 'weight' | 'health' | 'media' | 'slaughter' | 'rfid';
+    type: 'weight' | 'media' | 'slaughter' | 'rfid';
   } | null>(null);
   const [weightInput, setWeightInput] = useState('');
   const [weightNotes, setWeightNotes] = useState('');
-  const [healthInput, setHealthInput] = useState<HealthStatus>('cleared');
   const [slaughterDate, setSlaughterDate] = useState('2027-05-17');
+  const [witnessName, setWitnessName] = useState(session?.fullName || 'Ustaz Field Supervisor');
   const [rfidInput, setRfidInput] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -85,6 +86,20 @@ export const FarmPwaPage: React.FC = () => {
     return tenantPools;
   }, [state.sharePools, tenantId, session]);
 
+  const pendingAnimals = useMemo(
+    () => scopedLivestock.filter((l) => l.status !== 'slaughtered'),
+    [scopedLivestock]
+  );
+  const completedAnimals = useMemo(
+    () => scopedLivestock.filter((l) => l.status === 'slaughtered'),
+    [scopedLivestock]
+  );
+
+  const completionPct =
+    scopedLivestock.length === 0
+      ? 0
+      : Math.round((completedAnimals.length / scopedLivestock.length) * 100);
+
   const notify = (msg: string) => {
     setFeedback(msg);
     setTimeout(() => setFeedback(null), 3500);
@@ -100,14 +115,10 @@ export const FarmPwaPage: React.FC = () => {
     }
   };
 
-  const openModal = (
-    animal: Livestock,
-    type: 'weight' | 'health' | 'media' | 'slaughter' | 'rfid'
-  ) => {
+  const openModal = (animal: Livestock, type: 'weight' | 'media' | 'slaughter' | 'rfid') => {
     setActiveAction({ animal, type });
     setWeightInput(String(animal.current_weight_kg));
     setWeightNotes('');
-    setHealthInput(animal.health_status);
     setSlaughterDate(animal.slaughter_date || '2027-05-17');
     setRfidInput(animal.rfid_tag);
   };
@@ -123,12 +134,11 @@ export const FarmPwaPage: React.FC = () => {
         updateLivestockWeight(animal.id, val, weightNotes);
         notify(`Weight updated to ${val} kg for ${animal.animal_code}.`);
       }
-    } else if (type === 'health') {
-      updateLivestockHealth(animal.id, healthInput);
-      notify(`Health check recorded (${healthInput}) for ${animal.animal_code}.`);
     } else if (type === 'slaughter') {
       confirmLivestockSlaughter(animal.id, slaughterDate);
-      notify(`Slaughter confirmed (${slaughterDate}) for ${animal.animal_code}.`);
+      notify(
+        `Slaughter confirmed (${slaughterDate}) by ${witnessName || 'Field Team'} for ${animal.animal_code}.`
+      );
     } else if (type === 'rfid') {
       updateLivestockRfid(animal.id, rfidInput);
       notify(`RFID ear tag updated to ${rfidInput.toUpperCase()} for ${animal.animal_code}.`);
@@ -143,55 +153,48 @@ export const FarmPwaPage: React.FC = () => {
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         addLivestockMedia(activeAction.animal.id, reader.result);
-        notify(`Proof photo uploaded for ${activeAction.animal.animal_code}.`);
+        notify(`Slaughter proof uploaded for ${activeAction.animal.animal_code}.`);
         setActiveAction(null);
       }
     };
     reader.readAsDataURL(file);
   };
 
-  const handleSignOut = () => {
-    signOut();
-    navigate('/login?mode=farm', { replace: true });
-  };
-
   return (
-    <div className="min-h-screen bg-[#F4F6FB] text-[#0D113E] pb-16">
-      {/* Mobile-First PWA Header */}
-      <header
-        className="sticky top-0 z-30 text-white px-4 py-3.5 shadow-md"
-        style={{ backgroundColor: activeTenant?.primary_color || '#0D113E' }}
-      >
-        <div className="max-w-3xl mx-auto flex items-center justify-between gap-2">
+    <div className="min-h-screen bg-[#F4F6FB] text-[#0D113E] pb-12">
+      {/* Crisp D3 Amanah Mobile Field Header */}
+      <header className="sticky top-0 z-20 bg-[#0D113E] text-white px-4 py-3.5 shadow-elevated">
+        <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <img
-              src={activeTenant?.logo_url || '/d3-logo.png'}
-              alt="Farm PWA"
-              className="w-10 h-9 rounded-xl bg-white p-1 object-contain shrink-0 shadow-xs"
-            />
+            <div className="w-9 h-9 rounded-xl bg-white p-1 flex items-center justify-center shrink-0">
+              <img src="/d3-logo.png" alt="D3 Amanah" className="w-full h-full object-contain" />
+            </div>
             <div className="min-w-0">
-              <div className="font-heading font-bold text-sm truncate">
-                D3 Amanah Farm Partner PWA
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#F5C518]">
+                D3 Amanah Field App (PWA)
               </div>
-              <div className="text-[11px] text-white/70 truncate">
-                {session?.fullName} | Scoped Field View
-              </div>
+              <h1 className="font-heading font-bold text-sm truncate">
+                {activeTenant?.brand_name || 'D3 Amanah'} | Overseas Fulfilment
+              </h1>
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             {session?.role !== 'farm_partner' && (
               <Link
                 to="/admin"
-                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white"
-                title="Back to Admin"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold"
               >
-                <ArrowLeft className="w-4 h-4" />
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Admin</span>
               </Link>
             )}
             <button
               type="button"
-              onClick={handleSignOut}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold"
+              onClick={() => {
+                signOut();
+                navigate('/login', { replace: true });
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-rose-500/80 text-xs font-semibold"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Sign Out</span>
@@ -200,212 +203,152 @@ export const FarmPwaPage: React.FC = () => {
         </div>
       </header>
 
-      <div className="max-w-3xl mx-auto px-4 pt-4 space-y-4">
-        {/* Install App / Add to Home Screen Banner */}
+      <div className="max-w-2xl mx-auto px-4 pt-4 space-y-4">
+        {/* Installable PWA Banner */}
         {showInstallBanner && (
-          <div className="p-3.5 rounded-2xl bg-[#0D113E] text-white flex flex-wrap items-center justify-between gap-3 shadow-card">
-            <div className="flex items-center gap-3">
-              <Smartphone className="w-6 h-6 text-[#F5C518] shrink-0" />
-              <div>
-                <div className="font-heading font-bold text-xs">
-                  Install D3 Amanah Farm App
-                </div>
-                <div className="text-[11px] text-white/75">
-                  Add to Home Screen for offline-ready weigh-ins and slaughter confirmations.
+          <div className="rounded-2xl bg-white border border-[#E2E8F0] shadow-card p-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-[#0D113E] text-[#F5C518] flex items-center justify-center shrink-0">
+                <Smartphone className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-[#0D113E]">Install Field App on Phone</div>
+                <div className="text-[11px] text-slate-500 truncate">
+                  Zero App Store delay. Works smoothly on overseas farm 4G.
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleInstallClick}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#F5C518] text-[#0D113E] text-xs font-bold"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Install App</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowInstallBanner(false)}
-                className="text-xs text-white/60 hover:text-white px-2"
-              >
-                Dismiss
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleInstallClick}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#F5C518] text-[#0D113E] text-xs font-bold shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Install</span>
+            </button>
           </div>
         )}
 
+        {/* Executive Fulfilment Progress Card */}
+        <div className="rounded-2xl bg-white border border-[#E2E8F0] shadow-card p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                Qurban 1448H Slaughter Progress
+              </div>
+              <div className="font-heading font-extrabold text-xl text-[#0D113E]">
+                {completedAnimals.length} / {scopedLivestock.length} Completed ({completionPct}%)
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Live Cloud Sync
+            </span>
+          </div>
+          <div className="w-full h-2.5 rounded-full bg-[#F4F6FB] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#0D113E] via-[#2563EB] to-emerald-500 transition-all"
+              style={{ width: `${completionPct}%` }}
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-2 pt-1 text-center text-xs">
+            <div className="p-2 rounded-xl bg-[#F4F6FB]">
+              <div className="font-mono-code font-extrabold text-[#0D113E]">{scopedPools.length}</div>
+              <div className="text-[10px] text-slate-500 font-semibold">7-Share Batches</div>
+            </div>
+            <div className="p-2 rounded-xl bg-amber-50">
+              <div className="font-mono-code font-extrabold text-amber-800">{pendingAnimals.length}</div>
+              <div className="text-[10px] text-amber-700 font-semibold">Pending Action</div>
+            </div>
+            <div className="p-2 rounded-xl bg-emerald-50">
+              <div className="font-mono-code font-extrabold text-emerald-800">
+                {scopedLivestock.reduce((s, l) => s + l.media_urls.length, 0)}
+              </div>
+              <div className="text-[10px] text-emerald-700 font-semibold">Proof Photos</div>
+            </div>
+          </div>
+        </div>
+
         {feedback && (
-          <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2">
+          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{feedback}</span>
           </div>
         )}
 
-        {/* Switcher: Individual Animals vs 7-Share Batch Slaughter */}
-        <div className="grid grid-cols-2 gap-2 p-1.5 bg-white rounded-2xl border border-[#E2E8F0] shadow-card">
-          <button
-            type="button"
-            onClick={() => setTab('animals')}
-            className={`py-2.5 rounded-xl text-xs font-bold transition-colors ${
-              tab === 'animals' ? 'bg-[#0D113E] text-white' : 'text-slate-600'
-            }`}
-          >
-            Assigned Livestock ({scopedLivestock.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('batches')}
-            className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
-              tab === 'batches' ? 'bg-[#0D113E] text-white' : 'text-slate-600'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            <span>7-Share Batch Slaughter ({scopedPools.length})</span>
-          </button>
+        {/* Distinct 3-Tab Field Workflow Switcher */}
+        <div className="grid grid-cols-3 gap-1.5 p-1 bg-white rounded-2xl border border-[#E2E8F0] shadow-card">
+          {[
+            { id: 'batches', label: `7-Share Batches (${scopedPools.length})`, icon: Layers },
+            { id: 'pending', label: `Pending (${pendingAnimals.length})`, icon: ClipboardCheck },
+            { id: 'completed', label: `Done (${completedAnimals.length})`, icon: CheckCircle2 },
+          ].map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id as 'batches' | 'pending' | 'completed')}
+                className={`py-2.5 px-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                  tab === t.id
+                    ? 'bg-[#0D113E] text-[#F5C518] shadow-xs'
+                    : 'text-slate-600 hover:bg-[#F4F6FB]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Individual Livestock Cards with 4 Big Mobile Tap Buttons */}
-        {tab === 'animals' && (
-          <div className="space-y-4">
-            {scopedLivestock.map((animal) => (
-              <div
-                key={animal.id}
-                className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-4 space-y-3.5"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono-code font-bold text-base text-[#0D113E]">
-                        {animal.animal_code}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[#F4F6FB] text-[#0D113E]">
-                        {animal.country} | {animal.animal_type}
-                      </span>
-                    </div>
-                    <div className="text-xs font-semibold text-slate-700 mt-0.5">
-                      {animal.beneficiary_name}
-                    </div>
-                  </div>
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase shrink-0 ${
-                      animal.status === 'slaughtered'
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : 'bg-amber-50 text-amber-700'
-                    }`}
-                  >
-                    {animal.status.replace(/_/g, ' ')}
-                  </span>
-                </div>
-
-                {/* Quick Metrics + RFID Scan/Input */}
-                <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-[#F4F6FB] text-xs">
-                  <div>
-                    <div className="text-[10px] text-slate-400 uppercase font-bold">Weight</div>
-                    <div className="font-heading font-bold text-[#0D113E]">
-                      {animal.current_weight_kg} kg
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] text-slate-400 uppercase font-bold">Health</div>
-                    <div className="font-semibold capitalize text-[#0D113E]">
-                      {animal.health_status.replace(/_/g, ' ')}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => openModal(animal, 'rfid')}
-                    className="text-left group"
-                  >
-                    <div className="text-[10px] text-[#2563EB] uppercase font-bold flex items-center gap-1">
-                      <QrCode className="w-3 h-3" />
-                      <span>RFID Tag</span>
-                    </div>
-                    <div className="font-mono-code text-[11px] font-bold text-[#0D113E] truncate group-hover:underline">
-                      {animal.rfid_tag}
-                    </div>
-                  </button>
-                </div>
-
-                {/* 4 Big Mobile Tap Buttons */}
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => openModal(animal, 'weight')}
-                    className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-[#0D113E] text-white text-xs font-bold active:scale-[0.98]"
-                  >
-                    <Scale className="w-4 h-4 text-[#F5C518]" />
-                    <span>Weight Update</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openModal(animal, 'health')}
-                    className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold active:scale-[0.98]"
-                  >
-                    <HeartPulse className="w-4 h-4" />
-                    <span>Health Check</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openModal(animal, 'media')}
-                    className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-[#2563EB] text-white text-xs font-bold active:scale-[0.98]"
-                  >
-                    <Camera className="w-4 h-4" />
-                    <span>Photo / Video</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openModal(animal, 'slaughter')}
-                    className="flex items-center justify-center gap-2 py-3 px-3 rounded-xl bg-[#F5C518] text-[#0D113E] text-xs font-bold active:scale-[0.98]"
-                  >
-                    <CalendarCheck className="w-4 h-4" />
-                    <span>Slaughter Date</span>
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Batch Slaughter View for 7-Share Cattle Pools */}
+        {/* TAB 1: 7-SHARE CATTLE BATCH SLAUGHTER CHECKLIST */}
         {tab === 'batches' && (
-          <div className="space-y-4">
+          <div className="space-y-3.5">
             {scopedPools.map((pool) => (
               <div
                 key={pool.id}
                 className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-4 space-y-3"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="font-mono-code font-bold text-base text-[#0D113E]">
-                      {pool.pool_code}
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono-code font-extrabold text-sm text-[#0D113E]">
+                        {pool.pool_code}
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        {pool.country} | {pool.animal_type}
+                      </span>
                     </div>
-                    <div className="text-xs text-slate-500">
-                      {pool.country} | {pool.slots.length}/7 Beneficiaries Assigned
+                    <div className="text-xs text-slate-500 mt-0.5">
+                      {pool.slots.length} / 7 Niyah Slots Assigned
                     </div>
                   </div>
                   <span
                     className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${
                       pool.status === 'slaughtered'
                         ? 'bg-emerald-50 text-emerald-700'
-                        : pool.slots.length === 7
+                        : pool.status === 'full_ready'
                         ? 'bg-blue-50 text-blue-700'
-                        : 'bg-amber-50 text-amber-700'
+                        : 'bg-amber-50 text-amber-800'
                     }`}
                   >
                     {pool.status.replace(/_/g, ' ')}
                   </span>
                 </div>
 
-                <div className="bg-[#F4F6FB] rounded-xl p-3 space-y-1">
-                  <div className="text-[11px] font-bold uppercase text-slate-500 mb-1">
-                    7-Name Slaughter Recitation List
-                  </div>
+                {/* 7-Name Niyah Checklist */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                   {pool.slots.map((s) => (
-                    <div key={s.slot_number} className="text-xs font-semibold text-[#0D113E]">
-                      {s.slot_number}. {s.beneficiary_name}{' '}
-                      <span className="font-mono-code text-[11px] text-slate-400">
-                        ({s.order_ref})
+                    <div
+                      key={s.slot_number}
+                      className="px-3 py-2 rounded-xl bg-[#F4F6FB] flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="font-semibold text-[#0D113E] truncate">
+                        #{s.slot_number} {s.beneficiary_name}
+                      </span>
+                      <span className="font-mono-code text-[10px] text-slate-500 shrink-0">
+                        {s.order_ref}
                       </span>
                     </div>
                   ))}
@@ -415,148 +358,241 @@ export const FarmPwaPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      confirmPoolBatchSlaughter(pool.id, new Date().toISOString().slice(0, 10));
-                      notify(`Batch slaughter confirmed for ${pool.pool_code} (${pool.slots.length} names).`);
+                      confirmPoolBatchSlaughter(pool.id, slaughterDate);
+                      notify(`Batch slaughter confirmed for all ${pool.slots.length} Niyah names in ${pool.pool_code}!`);
                     }}
-                    className="w-full py-3 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] font-bold text-xs flex items-center justify-center gap-2"
+                    className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-sm"
                   >
                     <CalendarCheck className="w-4 h-4" />
-                    <span>Confirm Batch Slaughter for All {pool.slots.length} Shares</span>
+                    <span>Confirm 7-Share Batch Slaughter &amp; Timestamp</span>
                   </button>
                 ) : (
-                  <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold text-center">
-                    Batch Slaughter Confirmed ({pool.slaughter_date})
+                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold text-center">
+                    Batch Slaughter Verified &amp; Synced to Participant Portals
                   </div>
                 )}
               </div>
             ))}
           </div>
         )}
+
+        {/* TAB 2 & 3: INDIVIDUAL ANIMALS (STREAMLINED 3-ACTION WORKFLOW - ZERO HEALTH CLUTTER) */}
+        {(tab === 'pending' || tab === 'completed') && (
+          <div className="space-y-3.5">
+            {(tab === 'pending' ? pendingAnimals : completedAnimals).length === 0 ? (
+              <div className="bg-white rounded-2xl border border-[#E2E8F0] p-8 text-center text-xs text-slate-500">
+                {tab === 'pending'
+                  ? 'All assigned animals have been slaughtered and verified!'
+                  : 'No completed slaughter records yet.'}
+              </div>
+            ) : (
+              (tab === 'pending' ? pendingAnimals : completedAnimals).map((animal) => (
+                <div
+                  key={animal.id}
+                  className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-4 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono-code font-extrabold text-sm text-[#0D113E]">
+                          {animal.animal_code}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-[#F4F6FB] font-mono-code text-[10px] font-bold text-[#2563EB]">
+                          {animal.rfid_tag}
+                        </span>
+                      </div>
+                      <div className="text-sm font-bold text-[#0D113E] mt-1">
+                        {animal.beneficiary_name}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {animal.country} {animal.animal_type} | Weight: <strong>{animal.current_weight_kg} kg</strong> | Proof Photos: <strong>{animal.media_urls.length}</strong>
+                      </div>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${
+                        animal.status === 'slaughtered'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-amber-50 text-amber-800'
+                      }`}
+                    >
+                      {animal.status.replace(/_/g, ' ')}
+                    </span>
+                  </div>
+
+                  {/* Clean 3-Button Field Action Strip (No Health Clutter) */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openModal(animal, 'rfid')}
+                      className="py-2.5 px-2 rounded-xl bg-[#F4F6FB] hover:bg-slate-200/70 border border-[#E2E8F0] text-[#0D113E] text-[11px] font-bold flex flex-col items-center gap-1"
+                    >
+                      <QrCode className="w-4 h-4 text-[#2563EB]" />
+                      <span>Ear Tag / RFID</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openModal(animal, 'weight')}
+                      className="py-2.5 px-2 rounded-xl bg-[#F4F6FB] hover:bg-slate-200/70 border border-[#E2E8F0] text-[#0D113E] text-[11px] font-bold flex flex-col items-center gap-1"
+                    >
+                      <Scale className="w-4 h-4 text-[#0D113E]" />
+                      <span>Log Weight</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openModal(animal, 'media')}
+                      className="py-2.5 px-2 rounded-xl bg-[#F4F6FB] hover:bg-slate-200/70 border border-[#E2E8F0] text-[#0D113E] text-[11px] font-bold flex flex-col items-center gap-1"
+                    >
+                      <Camera className="w-4 h-4 text-[#E93A7D]" />
+                      <span>Proof Photo</span>
+                    </button>
+                  </div>
+
+                  {animal.status !== 'slaughtered' ? (
+                    <button
+                      type="button"
+                      onClick={() => openModal(animal, 'slaughter')}
+                      className="w-full py-2.5 rounded-xl bg-[#0D113E] hover:bg-[#151B54] text-[#F5C518] text-xs font-extrabold flex items-center justify-center gap-2"
+                    >
+                      <CalendarCheck className="w-4 h-4" />
+                      <span>Confirm Slaughter &amp; Trigger QR Certificate</span>
+                    </button>
+                  ) : (
+                    <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center justify-between">
+                      <span>Slaughtered: {animal.slaughter_date || 'Verified'}</span>
+                      <span className="inline-flex items-center gap-1 text-[11px]">
+                        <UserCheck className="w-3.5 h-3.5" />
+                        Verified
+                      </span>
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Action Modal */}
+      {/* Streamlined Field Action Modal */}
       {activeAction && (
-        <div className="fixed inset-0 z-50 bg-[#0D113E]/60 flex items-end sm:items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-md p-5">
-            <h3 className="font-heading font-bold text-base text-[#0D113E] mb-1">
-              {activeAction.type === 'weight' && `Record Weight: ${activeAction.animal.animal_code}`}
-              {activeAction.type === 'health' && `Health Check: ${activeAction.animal.animal_code}`}
-              {activeAction.type === 'media' && `Upload Proof Photo/Video: ${activeAction.animal.animal_code}`}
-              {activeAction.type === 'slaughter' && `Confirm Slaughter: ${activeAction.animal.animal_code}`}
-              {activeAction.type === 'rfid' && `Scan / Edit RFID Ear Tag: ${activeAction.animal.animal_code}`}
-            </h3>
-            <p className="text-xs text-slate-500 mb-4">{activeAction.animal.beneficiary_name}</p>
+        <div
+          className="fixed inset-0 z-50 bg-[#0D113E]/65 flex items-end sm:items-center justify-center p-4"
+          onClick={() => setActiveAction(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-md p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB]">
+                {activeAction.animal.animal_code} | {activeAction.animal.beneficiary_name}
+              </div>
+              <h3 className="font-heading font-bold text-base text-[#0D113E]">
+                {activeAction.type === 'rfid' && 'Update Ear Tag / RFID'}
+                {activeAction.type === 'weight' && 'Log Live Weight (kg)'}
+                {activeAction.type === 'media' && 'Upload Slaughter Proof Photo'}
+                {activeAction.type === 'slaughter' && 'Confirm Shariah Slaughter'}
+              </h3>
+            </div>
 
             {activeAction.type === 'media' ? (
-              <div className="space-y-4">
-                <input
-                  type="file"
-                  accept="image/*,video/*"
-                  capture="environment"
-                  onChange={handleMediaFile}
-                  className="w-full text-xs text-slate-600 file:mr-3 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:bg-[#0D113E] file:text-white file:font-bold"
-                />
+              <div className="space-y-3">
+                <label className="block p-6 rounded-2xl border-2 border-dashed border-[#CBD5E1] bg-[#F8FAFC] text-center cursor-pointer hover:bg-[#F4F6FB]">
+                  <Camera className="w-8 h-8 text-[#E93A7D] mx-auto mb-2" />
+                  <div className="text-xs font-bold text-[#0D113E]">
+                    Tap to Take Photo or Choose Proof Image
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    Auto-syncs straight to Participant Portal &amp; Admin Dashboard
+                  </div>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handleMediaFile}
+                    className="hidden"
+                  />
+                </label>
                 <button
                   type="button"
                   onClick={() => setActiveAction(null)}
-                  className="w-full py-2.5 rounded-xl border border-[#E2E8F0] text-xs font-semibold"
+                  className="w-full py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold"
                 >
                   Cancel
                 </button>
               </div>
             ) : (
-              <form onSubmit={handleSaveAction} className="space-y-3.5">
+              <form onSubmit={handleSaveAction} className="space-y-3">
+                {activeAction.type === 'rfid' && (
+                  <input
+                    type="text"
+                    required
+                    value={rfidInput}
+                    onChange={(e) => setRfidInput(e.target.value)}
+                    placeholder="RFID-99201448A"
+                    className="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] font-mono-code text-sm"
+                  />
+                )}
                 {activeAction.type === 'weight' && (
+                  <>
+                    <input
+                      type="number"
+                      required
+                      min={1}
+                      value={weightInput}
+                      onChange={(e) => setWeightInput(e.target.value)}
+                      placeholder="Weight in kg"
+                      className="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={weightNotes}
+                      onChange={(e) => setWeightNotes(e.target.value)}
+                      placeholder="Optional field note..."
+                      className="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] text-sm"
+                    />
+                  </>
+                )}
+                {activeAction.type === 'slaughter' && (
                   <>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Weight (kg)
+                        Slaughter Date
                       </label>
                       <input
-                        type="number"
-                        step="0.5"
+                        type="date"
                         required
-                        value={weightInput}
-                        onChange={(e) => setWeightInput(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-base font-bold"
+                        value={slaughterDate}
+                        onChange={(e) => setSlaughterDate(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] text-sm"
                       />
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Field Notes (optional)
+                        Shariah Witness / Field Supervisor Name
                       </label>
                       <input
                         type="text"
-                        value={weightNotes}
-                        onChange={(e) => setWeightNotes(e.target.value)}
-                        placeholder="Healthy appetite, clean coat"
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm"
+                        required
+                        value={witnessName}
+                        onChange={(e) => setWitnessName(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-[#E2E8F0] text-sm"
                       />
                     </div>
                   </>
                 )}
-
-                {activeAction.type === 'health' && (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Veterinary Status
-                    </label>
-                    <select
-                      value={healthInput}
-                      onChange={(e) => setHealthInput(e.target.value as HealthStatus)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm bg-white"
-                    >
-                      <option value="cleared">Cleared for Qurban</option>
-                      <option value="healthy">Healthy</option>
-                      <option value="monitoring">Monitoring</option>
-                      <option value="needs_vet">Needs Vet Attention</option>
-                    </select>
-                  </div>
-                )}
-
-                {activeAction.type === 'slaughter' && (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Slaughter Date
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      value={slaughterDate}
-                      onChange={(e) => setSlaughterDate(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] text-sm"
-                    />
-                  </div>
-                )}
-
-                {activeAction.type === 'rfid' && (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      RFID / Ear Tag Code
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={rfidInput}
-                      onChange={(e) => setRfidInput(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] font-mono-code text-sm"
-                    />
-                  </div>
-                )}
-
-                <div className="flex gap-2 pt-2">
+                <div className="flex justify-end gap-2 pt-2">
                   <button
                     type="button"
                     onClick={() => setActiveAction(null)}
-                    className="flex-1 py-2.5 rounded-xl border border-[#E2E8F0] text-xs font-semibold"
+                    className="px-4 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 py-2.5 rounded-xl bg-[#F5C518] text-[#0D113E] text-xs font-bold"
+                    className="px-5 py-2 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold"
                   >
-                    Save Update
+                    Save &amp; Sync
                   </button>
                 </div>
               </form>

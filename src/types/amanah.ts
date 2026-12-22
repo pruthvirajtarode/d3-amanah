@@ -51,6 +51,18 @@ export interface Tenant {
   id: string;
   slug: string;
   brand_name: string;
+  legal_entity_name?: string;
+  business_address?: string;
+  postal_code?: string;
+  website_url?: string;
+  primary_contact_name?: string;
+  primary_contact_email?: string;
+  primary_contact_phone?: string;
+  waba_phone_id?: string;
+  payment_gateway_id?: string;
+  contract_start_date?: string;
+  contract_renewal_date?: string;
+  internal_notes?: string;
   logo_url: string;
   primary_color: string;
   accent_color: string;
@@ -356,6 +368,14 @@ export interface CrmLead {
   created_at: string;
 }
 
+export interface SupportTicketRemark {
+  id: string;
+  author: string;
+  role: 'super_admin' | 'tenant';
+  text: string;
+  created_at: string;
+}
+
 export interface SupportTicket {
   id: string;
   tenant_id: string;
@@ -363,6 +383,9 @@ export interface SupportTicket {
   category: 'new_programme' | 'addon_upgrade' | 'brand_update' | 'role_access' | 'technical_support';
   subject: string;
   details: string;
+  attachment_name?: string;
+  attachment_data_url?: string;
+  remarks?: SupportTicketRemark[];
   status: 'open' | 'in_progress' | 'resolved';
   created_by: string;
   created_at: string;

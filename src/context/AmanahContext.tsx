@@ -186,9 +186,10 @@ interface AmanahContextValue {
   deletePastDonor: (id: string) => void;
   optInMemberPass: (input: Omit<MemberPassProfile, 'id' | 'pdpa_opt_in_at'>) => MemberPassProfile;
   createSupportTicket: (
-    input: Omit<SupportTicket, 'id' | 'status' | 'created_by' | 'created_at'>
+    input: Omit<SupportTicket, 'id' | 'status' | 'created_by' | 'created_at' | 'remarks'>
   ) => SupportTicket;
   updateSupportTicketStatus: (ticketId: string, status: SupportTicket['status']) => void;
+  addSupportTicketRemark: (ticketId: string, text: string) => void;
   addCrmLead: (input: Omit<CrmLead, 'id' | 'created_at'>) => CrmLead;
   updateCrmLead: (leadId: string, patch: Partial<CrmLead>) => void;
   deleteCrmLead: (leadId: string) => void;
@@ -1463,11 +1464,12 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const createSupportTicket = (
-    input: Omit<SupportTicket, 'id' | 'status' | 'created_by' | 'created_at'>
+    input: Omit<SupportTicket, 'id' | 'status' | 'created_by' | 'created_at' | 'remarks'>
   ): SupportTicket => {
     const ticket: SupportTicket = {
       ...input,
       id: `TKT-${Date.now().toString().slice(-5)}`,
+      remarks: [],
       status: 'open',
       created_by: session?.email || 'agency@d3amanah.sg',
       created_at: new Date().toISOString(),
@@ -1492,6 +1494,25 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ...prev,
       supportTickets: (prev.supportTickets || []).map((t) =>
         t.id === ticketId ? { ...t, status } : t
+      ),
+    }));
+  };
+
+  const addSupportTicketRemark = (ticketId: string, text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    const isSuper = session?.role === 'd3_super_admin';
+    const remark = {
+      id: `rmk-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      author: session?.fullName || session?.email || (isSuper ? 'D3 Super Admin' : 'Agency Staff'),
+      role: (isSuper ? 'super_admin' : 'tenant') as 'super_admin' | 'tenant',
+      text: clean,
+      created_at: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      supportTickets: (prev.supportTickets || []).map((t) =>
+        t.id === ticketId ? { ...t, remarks: [...(t.remarks || []), remark] } : t
       ),
     }));
   };
@@ -1717,6 +1738,7 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         optInMemberPass,
         createSupportTicket,
         updateSupportTicketStatus,
+        addSupportTicketRemark,
         addCrmLead,
         updateCrmLead,
         deleteCrmLead,

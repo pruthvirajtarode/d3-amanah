@@ -11,11 +11,13 @@ import {
   Globe,
   Layers,
   Lock,
+  Paperclip,
   PauseCircle,
   PieChart as PieChartIcon,
   PlayCircle,
   Plus,
   Search,
+  Send,
   Sliders,
   TrendingUp,
   X,
@@ -76,6 +78,7 @@ export const SuperAdminPage: React.FC = () => {
     applyTierPresetToTenant,
     impersonateTenant,
     updateSupportTicketStatus,
+    addSupportTicketRemark,
   } = useAmanah();
   const navigate = useNavigate();
 
@@ -86,9 +89,22 @@ export const SuperAdminPage: React.FC = () => {
   const [showCreate, setShowCreate] = useState(false);
   const [editingTenant, setEditingTenant] = useState<Tenant | null>(null);
   const [manageTenantId, setManageTenantId] = useState<string | null>(null);
+  const [ticketRemarkDrafts, setTicketRemarkDrafts] = useState<Record<string, string>>({});
 
   const [form, setForm] = useState({
     brand_name: '',
+    legal_entity_name: '',
+    business_address: '',
+    postal_code: '',
+    website_url: '',
+    primary_contact_name: '',
+    primary_contact_email: '',
+    primary_contact_phone: '',
+    waba_phone_id: '',
+    payment_gateway_id: '',
+    contract_start_date: '2027-03-01',
+    contract_renewal_date: '2028-02-29',
+    internal_notes: '',
     slug: '',
     logo_url: '/d3-logo.png',
     primary_color: '#0D113E',
@@ -189,6 +205,18 @@ export const SuperAdminPage: React.FC = () => {
     setEditingTenant(null);
     setForm({
       brand_name: '',
+      legal_entity_name: '',
+      business_address: '',
+      postal_code: '',
+      website_url: '',
+      primary_contact_name: '',
+      primary_contact_email: '',
+      primary_contact_phone: '',
+      waba_phone_id: '',
+      payment_gateway_id: '',
+      contract_start_date: '2027-03-01',
+      contract_renewal_date: '2028-02-29',
+      internal_notes: '',
       slug: '',
       logo_url: '/d3-logo.png',
       primary_color: '#0D113E',
@@ -207,6 +235,18 @@ export const SuperAdminPage: React.FC = () => {
     setEditingTenant(t);
     setForm({
       brand_name: t.brand_name,
+      legal_entity_name: t.legal_entity_name || '',
+      business_address: t.business_address || '',
+      postal_code: t.postal_code || '',
+      website_url: t.website_url || '',
+      primary_contact_name: t.primary_contact_name || '',
+      primary_contact_email: t.primary_contact_email || '',
+      primary_contact_phone: t.primary_contact_phone || '',
+      waba_phone_id: t.waba_phone_id || '',
+      payment_gateway_id: t.payment_gateway_id || '',
+      contract_start_date: t.contract_start_date || '2027-03-01',
+      contract_renewal_date: t.contract_renewal_date || '2028-02-29',
+      internal_notes: t.internal_notes || '',
       slug: t.slug,
       logo_url: t.logo_url,
       primary_color: t.primary_color,
@@ -460,33 +500,90 @@ export const SuperAdminPage: React.FC = () => {
                   {(state.supportTickets || []).map((tkt) => (
                     <div
                       key={tkt.id}
-                      className="p-3.5 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3 text-xs"
+                      className="p-3.5 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] space-y-2.5 text-xs"
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-mono-code font-bold text-[#0D113E]">{tkt.id}</span>
-                          <span className="px-2 py-0.5 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-bold uppercase text-[#2563EB]">
-                            {tkt.category.replace(/_/g, ' ')}
-                          </span>
-                          <span className="font-bold text-[#0D113E]">{tkt.tenant_name}</span>
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono-code font-bold text-[#0D113E]">{tkt.id}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-bold uppercase text-[#2563EB]">
+                              {tkt.category.replace(/_/g, ' ')}
+                            </span>
+                            <span className="font-bold text-[#0D113E]">{tkt.tenant_name}</span>
+                          </div>
+                          <div className="font-semibold text-[#0D113E] mt-1">{tkt.subject}</div>
+                          <div className="text-[11px] text-slate-600">{tkt.details}</div>
+                          {tkt.attachment_name && (
+                            <a
+                              href={tkt.attachment_data_url || '#'}
+                              download={tkt.attachment_name}
+                              className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-[#E2E8F0] text-[11px] font-bold text-[#2563EB] hover:underline"
+                            >
+                              <Paperclip className="w-3 h-3" />
+                              <span>{tkt.attachment_name}</span>
+                            </a>
+                          )}
                         </div>
-                        <div className="font-semibold text-[#0D113E] mt-1">{tkt.subject}</div>
-                        <div className="text-[11px] text-slate-500">{tkt.details}</div>
+                        <select
+                          value={tkt.status}
+                          onChange={(e) =>
+                            updateSupportTicketStatus(
+                              tkt.id,
+                              e.target.value as 'open' | 'in_progress' | 'resolved'
+                            )
+                          }
+                          className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-xs font-bold text-[#0D113E]"
+                        >
+                          <option value="open">Open</option>
+                          <option value="in_progress">In Progress</option>
+                          <option value="resolved">Resolved</option>
+                        </select>
                       </div>
-                      <select
-                        value={tkt.status}
-                        onChange={(e) =>
-                          updateSupportTicketStatus(
-                            tkt.id,
-                            e.target.value as 'open' | 'in_progress' | 'resolved'
-                          )
-                        }
-                        className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-xs font-bold text-[#0D113E]"
-                      >
-                        <option value="open">Open</option>
-                        <option value="in_progress">In Progress</option>
-                        <option value="resolved">Resolved</option>
-                      </select>
+
+                      {(tkt.remarks || []).length > 0 && (
+                        <div className="pt-2 border-t border-[#E2E8F0] space-y-1.5">
+                          {(tkt.remarks || []).map((rmk) => (
+                            <div
+                              key={rmk.id}
+                              className={`p-2 rounded-lg text-[11px] ${
+                                rmk.role === 'super_admin'
+                                  ? 'bg-[#0D113E] text-white'
+                                  : 'bg-white border border-[#E2E8F0] text-[#0D113E]'
+                              }`}
+                            >
+                              <div className="font-bold text-[10px] opacity-80">
+                                {rmk.author} ({rmk.role === 'super_admin' ? 'D3 Super Admin' : 'Agency'})
+                              </div>
+                              <div className="mt-0.5">{rmk.text}</div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-1.5 pt-1">
+                        <input
+                          type="text"
+                          value={ticketRemarkDrafts[tkt.id] || ''}
+                          onChange={(e) =>
+                            setTicketRemarkDrafts((prev) => ({ ...prev, [tkt.id]: e.target.value }))
+                          }
+                          placeholder="Add Super Admin remark / reply visible to agency..."
+                          className="flex-1 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const txt = ticketRemarkDrafts[tkt.id] || '';
+                            if (!txt.trim()) return;
+                            addSupportTicketRemark(tkt.id, txt);
+                            setTicketRemarkDrafts((prev) => ({ ...prev, [tkt.id]: '' }));
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#0D113E] text-[#F5C518] text-[11px] font-bold shrink-0"
+                        >
+                          <Send className="w-3 h-3" />
+                          <span>Send Remark</span>
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -668,7 +765,9 @@ export const SuperAdminPage: React.FC = () => {
                   </thead>
                   <tbody className="divide-y divide-[#E2E8F0]">
                     {state.tenants.map((t) => {
-                      const enabledCount = Object.values(t.enabled_features || {}).filter(Boolean).length;
+                      const enabledCount = SAAS_FEATURE_CATALOG.filter((f) =>
+                        Boolean(t.enabled_features?.[f.key])
+                      ).length;
                       return (
                         <tr key={t.id} className="hover:bg-[#F8FAFC]">
                           <td className="py-3 pr-3">
@@ -766,7 +865,9 @@ export const SuperAdminPage: React.FC = () => {
                 const tenantCap = tenantProgs.reduce((s, p) => s + p.quota_limit, 0);
                 const fillPct =
                   tenantCap === 0 ? 0 : Math.min(100, Math.round((tenantShares / tenantCap) * 100));
-                const enabledCount = Object.values(tenant.enabled_features || {}).filter(Boolean).length;
+                const enabledCount = SAAS_FEATURE_CATALOG.filter((f) =>
+                  Boolean(tenant.enabled_features?.[f.key])
+                ).length;
 
                 return (
                   <div
@@ -1187,7 +1288,9 @@ export const SuperAdminPage: React.FC = () => {
                     Module Feature Toggles (Live Access Control)
                   </h4>
                   <span className="text-[11px] font-semibold text-[#2563EB]">
-                    {Object.values(managedTenant.enabled_features).filter(Boolean).length} /{' '}
+                    {SAAS_FEATURE_CATALOG.filter((f) =>
+                      Boolean(managedTenant.enabled_features?.[f.key])
+                    ).length} /{' '}
                     {SAAS_FEATURE_CATALOG.length} Enabled
                   </span>
                 </div>
@@ -1433,6 +1536,170 @@ export const SuperAdminPage: React.FC = () => {
                     onChange={(e) => setForm({ ...form, whatsapp_number: e.target.value })}
                     placeholder="+65 8812 3400"
                     className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* GoHighLevel-Style Source-of-Truth Business Profile Fields */}
+              <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#0D113E]">
+                  Source of Truth: Legal Entity, PIC &amp; Contract Profile
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Legal Entity / ACRA Registered Name
+                    </label>
+                    <input
+                      type="text"
+                      value={form.legal_entity_name}
+                      onChange={(e) => setForm({ ...form, legal_entity_name: e.target.value })}
+                      placeholder="e.g. Al-Falah Qurban Services Pte Ltd"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Custom Domain / Website URL
+                    </label>
+                    <input
+                      type="text"
+                      value={form.custom_domain}
+                      onChange={(e) => setForm({ ...form, custom_domain: e.target.value })}
+                      placeholder="qurban.agency.sg"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white font-mono-code text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Registered Singapore Business Address
+                    </label>
+                    <input
+                      type="text"
+                      value={form.business_address}
+                      onChange={(e) => setForm({ ...form, business_address: e.target.value })}
+                      placeholder="10 Tampines Central 1, #04-12"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Postal Code
+                    </label>
+                    <input
+                      type="text"
+                      value={form.postal_code}
+                      onChange={(e) => setForm({ ...form, postal_code: e.target.value })}
+                      placeholder="529536"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white font-mono-code text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Primary Contact (PIC)
+                    </label>
+                    <input
+                      type="text"
+                      value={form.primary_contact_name}
+                      onChange={(e) => setForm({ ...form, primary_contact_name: e.target.value })}
+                      placeholder="Ustaz / Director Name"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      PIC Work Email
+                    </label>
+                    <input
+                      type="email"
+                      value={form.primary_contact_email}
+                      onChange={(e) => setForm({ ...form, primary_contact_email: e.target.value })}
+                      placeholder="director@agency.sg"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      PIC Direct Mobile
+                    </label>
+                    <input
+                      type="text"
+                      value={form.primary_contact_phone}
+                      onChange={(e) => setForm({ ...form, primary_contact_phone: e.target.value })}
+                      placeholder="+65 9123 4567"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Meta WABA Phone ID
+                    </label>
+                    <input
+                      type="text"
+                      value={form.waba_phone_id}
+                      onChange={(e) => setForm({ ...form, waba_phone_id: e.target.value })}
+                      placeholder="WABA-SG-1029384"
+                      className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white font-mono-code text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Stripe / HitPay Merchant ID
+                    </label>
+                    <input
+                      type="text"
+                      value={form.payment_gateway_id}
+                      onChange={(e) => setForm({ ...form, payment_gateway_id: e.target.value })}
+                      placeholder="acct_sg_..."
+                      className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white font-mono-code text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Contract Go-Live Date
+                    </label>
+                    <input
+                      type="date"
+                      value={form.contract_start_date}
+                      onChange={(e) => setForm({ ...form, contract_start_date: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      12-Month Renewal Date
+                    </label>
+                    <input
+                      type="date"
+                      value={form.contract_renewal_date}
+                      onChange={(e) => setForm({ ...form, contract_renewal_date: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Super Admin Internal Notes (Invisible to Tenant)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={form.internal_notes}
+                    onChange={(e) => setForm({ ...form, internal_notes: e.target.value })}
+                    placeholder="Onboarding status, Founding Cohort waiver notes, custom add-on roles billed..."
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-white text-xs"
                   />
                 </div>
               </div>
