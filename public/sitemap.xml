@@ -1,17 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://daredevildigital.com/d3-amanah/login</loc>
+    <loc>https://d3amanah.com/login</loc>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://daredevildigital.com/d3-amanah/book/d3-amanah-sg</loc>
-    <changefreq>daily</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://daredevildigital.com/d3-amanah/book/nurul-iman-my</loc>
+    <loc>https://d3amanah.com/book/d3-amanah-sg</loc>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
