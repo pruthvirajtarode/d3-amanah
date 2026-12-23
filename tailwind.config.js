@@ -21,8 +21,8 @@ export default {
         },
       },
       fontFamily: {
-        heading: ['"Poppins"', 'system-ui', '-apple-system', 'sans-serif'],
-        sans: ['"Poppins"', 'system-ui', '-apple-system', 'sans-serif'],
+        heading: ['"Manrope"', '"Inter"', 'system-ui', '-apple-system', 'sans-serif'],
+        sans: ['"Inter"', 'system-ui', '-apple-system', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'monospace'],
         serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
       },
