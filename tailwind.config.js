@@ -21,14 +21,14 @@ export default {
         },
       },
       fontFamily: {
-        heading: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        heading: ['"Poppins"', '"DM Sans"', 'system-ui', 'sans-serif'],
+        sans: ['"DM Sans"', '"Poppins"', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'monospace'],
         serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
       },
       boxShadow: {
-        card: '0 1px 3px rgba(13, 17, 62, 0.06), 0 1px 2px rgba(13, 17, 62, 0.04)',
-        elevated: '0 10px 25px -5px rgba(13, 17, 62, 0.08), 0 8px 10px -6px rgba(13, 17, 62, 0.04)',
+        card: '0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 6px rgba(15, 23, 42, 0.03)',
+        elevated: '0 10px 28px -6px rgba(15, 23, 42, 0.09), 0 4px 10px -4px rgba(15, 23, 42, 0.04)',
       },
     },
   },
