@@ -345,7 +345,62 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
   programmes,
 }) => {
   const { state } = useAmanah();
-  const [selectedDistrict, setSelectedDistrict] = useState<SgDistrictPoint>(SG_MAP_DISTRICTS[4]);
+
+  // Live Singapore district demand combining baseline telemetry + real-time orders/memberPasses
+  const liveDistricts = useMemo<SgDistrictPoint[]>(() => {
+    const extraByPrefix: Record<string, number> = {};
+    state.orders.forEach((o) => {
+      const m = (o.delivery_address || '').match(/\b(\d{2})\d{4}\b/);
+      if (m) {
+        extraByPrefix[m[1]] = (extraByPrefix[m[1]] || 0) + Math.max(1, o.beneficiary_names?.length || 1);
+      }
+    });
+    (state.memberPasses || []).forEach((mp) => {
+      const sm = (mp.sector || '').match(/\b(\d{2})\b/);
+      if (sm) {
+        extraByPrefix[sm[1]] = (extraByPrefix[sm[1]] || 0) + 1;
+      }
+    });
+    return SG_MAP_DISTRICTS.map((d) => {
+      const shares = d.shares + (extraByPrefix[d.prefix] || 0);
+      const intensity: 'high' | 'medium' | 'low' =
+        shares >= 115 ? 'high' : shares >= 75 ? 'medium' : 'low';
+      return { ...d, shares, intensity };
+    });
+  }, [state.orders, state.memberPasses]);
+
+  const [selectedPrefix, setSelectedPrefix] = useState<string>(SG_MAP_DISTRICTS[4].prefix);
+  const selectedDistrict = useMemo(
+    () => liveDistricts.find((d) => d.prefix === selectedPrefix) || liveDistricts[4],
+    [liveDistricts, selectedPrefix]
+  );
+
+  // Live Share vs Whole-Animal split computed from active programmes & orders
+  const liveAnimalSplit = useMemo(() => {
+    let cowShares = 0;
+    let wholeAnimals = 0;
+    let aidPacks = 0;
+    programmes.forEach((p) => {
+      const sold = Math.max(0, p.shares_sold || 0);
+      if (p.country.toLowerCase().includes('palestine') || p.name.toLowerCase().includes('aid')) {
+        aidPacks += sold;
+      } else if (p.shares_per_animal === 7) {
+        cowShares += sold;
+      } else {
+        wholeAnimals += sold;
+      }
+    });
+    const total = cowShares + wholeAnimals + aidPacks;
+    if (total === 0) return ANIMAL_SPLIT;
+    const cowPct = Math.round((cowShares / total) * 100);
+    const wholePct = Math.round((wholeAnimals / total) * 100);
+    const aidPct = Math.max(0, 100 - cowPct - wholePct);
+    return [
+      { name: '1/7 Cow Share', value: cowPct, color: '#0D113E' },
+      { name: 'Whole Sheep / Goat', value: wholePct, color: '#F5C518' },
+      { name: 'Palestine Aid Pack', value: aidPct, color: '#E93A7D' },
+    ];
+  }, [programmes]);
   const [mapStyle, setMapStyle] = useState<'subzones' | 'heatmap'>('subzones');
   const [mapZoom, setMapZoom] = useState<number>(1);
   const [mapPan, setMapPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -509,7 +564,7 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
             </radialGradient>
           </defs>
 
-          {SG_MAP_DISTRICTS.map((d) => {
+          {liveDistricts.map((d) => {
             const isSelected = selectedDistrict.prefix === d.prefix;
             const fillGrad =
               d.intensity === 'high'
@@ -529,7 +584,7 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
                 key={d.prefix}
                 onClick={(ev) => {
                   ev.stopPropagation();
-                  setSelectedDistrict(d);
+                  setSelectedPrefix(d.prefix);
                 }}
                 className="cursor-pointer"
               >
@@ -1192,8 +1247,8 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
           <div className="h-44">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={ANIMAL_SPLIT} dataKey="value" innerRadius={42} outerRadius={66} paddingAngle={3}>
-                  {ANIMAL_SPLIT.map((entry, idx) => (
+                <Pie data={liveAnimalSplit} dataKey="value" innerRadius={42} outerRadius={66} paddingAngle={3}>
+                  {liveAnimalSplit.map((entry, idx) => (
                     <Cell key={idx} fill={entry.color} />
                   ))}
                 </Pie>
@@ -1202,7 +1257,7 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
             </ResponsiveContainer>
           </div>
           <div className="space-y-1.5 mt-2">
-            {ANIMAL_SPLIT.map((a) => (
+            {liveAnimalSplit.map((a) => (
               <div key={a.name} className="flex items-center justify-between text-xs">
                 <span className="inline-flex items-center gap-1.5 text-slate-600">
                   <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: a.color }} />
