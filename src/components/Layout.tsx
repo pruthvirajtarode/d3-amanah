@@ -683,7 +683,7 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
 
               {/* Live Supabase Cloud Status Pill */}
               <span
-                className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold border ${
+                className={`hidden 2xl:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-medium border ${
                   cloudStatus === 'synced'
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                     : cloudStatus === 'connecting'
@@ -705,14 +705,14 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
                       : 'bg-slate-400'
                   }`}
                 />
-                {cloudStatus === 'synced' && 'Supabase Cloud Synced'}
-                {cloudStatus === 'connecting' && 'Connecting Cloud...'}
-                {cloudStatus === 'schema_pending' && 'Run SQL Migration'}
-                {cloudStatus === 'offline_demo' && 'Local Demo Mode'}
+                {cloudStatus === 'synced' && 'Cloud Synced'}
+                {cloudStatus === 'connecting' && 'Connecting...'}
+                {cloudStatus === 'schema_pending' && 'SQL Pending'}
+                {cloudStatus === 'offline_demo' && 'Local Mode'}
               </span>
 
               {activeTenant && (
-                <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F4F6FB] border border-[#E2E8F0] text-[#0D113E]">
+                <span className="hidden 2xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-[#F4F6FB] border border-[#E2E8F0] text-[#0D113E]">
                   <span
                     className="w-2 h-2 rounded-full"
                     style={{ backgroundColor: activeTenant.accent_color }}
