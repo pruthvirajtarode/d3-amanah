@@ -6,6 +6,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 
 const MAX_REPLAY_WINDOW_SECONDS = 300;
+const MAX_PAYLOAD_BYTES = 65536; // 64 KB DoS guard
 
 const SUPPORTED_EVENTS = new Set([
   'order.verified',
@@ -13,6 +14,18 @@ const SUPPORTED_EVENTS = new Set([
   'order.cancelled',
   'order.refunded',
   'order.updated',
+]);
+
+const ALLOWED_ORDER_STATUSES = new Set([
+  'pending_payment',
+  'installment_active',
+  'verified',
+  'allocated',
+  'slaughtered',
+  'dispatched',
+  'completed',
+  'cancelled',
+  'refunded',
 ]);
 
 async function computeHmacHex(secret: string, message: string): Promise<string> {
@@ -48,6 +61,12 @@ Deno.serve(async (req: Request) => {
   }
 
   const rawBody = await req.text();
+  if (rawBody.length > MAX_PAYLOAD_BYTES) {
+    return new Response(JSON.stringify({ error: 'Payload exceeds 64 KB limit' }), {
+      status: 413,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
   const signature = req.headers.get('x-amanah-signature') ?? '';
   const timestamp = req.headers.get('x-amanah-timestamp') ?? '';
   const tenantSlug = req.headers.get('x-amanah-tenant') ?? '';
@@ -146,12 +165,17 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  const requestedStatus = String(payload.status ?? 'verified');
+  const safeUpdatedStatus = ALLOWED_ORDER_STATUSES.has(requestedStatus)
+    ? requestedStatus
+    : 'verified';
+
   const statusMap: Record<string, string> = {
     'order.verified': 'verified',
     'installment.verified': 'installment_active',
     'order.cancelled': 'cancelled',
     'order.refunded': 'refunded',
-    'order.updated': String(payload.status ?? 'verified'),
+    'order.updated': safeUpdatedStatus,
   };
 
   const { error: upsertError } = await supabase.from('orders').upsert(
