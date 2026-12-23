@@ -283,9 +283,24 @@ export const FarmPwaPage: React.FC = () => {
         {/* Distinct 3-Tab Field Workflow Switcher */}
         <div className="grid grid-cols-3 gap-1.5 p-1 bg-white rounded-2xl border border-[#E2E8F0] shadow-card">
           {[
-            { id: 'batches', label: `7-Share Batches (${scopedPools.length})`, icon: Layers },
-            { id: 'pending', label: `Pending (${pendingAnimals.length})`, icon: ClipboardCheck },
-            { id: 'completed', label: `Done (${completedAnimals.length})`, icon: CheckCircle2 },
+            {
+              id: 'batches',
+              shortLabel: `Batches (${scopedPools.length})`,
+              label: `7-Share Batches (${scopedPools.length})`,
+              icon: Layers,
+            },
+            {
+              id: 'pending',
+              shortLabel: `Pending (${pendingAnimals.length})`,
+              label: `Pending (${pendingAnimals.length})`,
+              icon: ClipboardCheck,
+            },
+            {
+              id: 'completed',
+              shortLabel: `Done (${completedAnimals.length})`,
+              label: `Done (${completedAnimals.length})`,
+              icon: CheckCircle2,
+            },
           ].map((t) => {
             const Icon = t.icon;
             return (
@@ -300,7 +315,8 @@ export const FarmPwaPage: React.FC = () => {
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{t.label}</span>
+                <span className="sm:hidden truncate">{t.shortLabel}</span>
+                <span className="hidden sm:inline truncate">{t.label}</span>
               </button>
             );
           })}

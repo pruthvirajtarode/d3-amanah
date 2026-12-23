@@ -137,7 +137,7 @@ export const PublicStorefrontPage: React.FC = () => {
               alt={tenant.brand_name}
               className="h-11 w-auto max-w-[165px] rounded-xl bg-white px-2.5 py-1.5 object-contain shrink-0 shadow-xs"
             />
-            <div className="min-w-0">
+            <div className="min-w-0 hidden sm:block">
               <h1 className="font-heading font-extrabold text-base sm:text-lg truncate">
                 {tenant.brand_name}
               </h1>
