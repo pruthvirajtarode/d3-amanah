@@ -1,9 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
+  AlertTriangle,
   Award,
+  Bell,
   Building2,
+  Check,
   ChevronDown,
+  ChevronsUpDown,
   CreditCard,
   ExternalLink,
   Layers,
@@ -14,6 +18,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Search,
   Settings,
   ShoppingBag,
   Smartphone,
@@ -24,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAmanah } from '../context/AmanahContext';
+import { EnterpriseCommandPalette } from './EnterpriseCommandPalette';
 import { TIER_FEATURE_PRESETS } from '../lib/domainEngine';
 import type { PlanTier } from '../types/amanah';
 
@@ -44,7 +50,7 @@ function getInitials(name?: string): string {
 }
 
 export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }) => {
-  const { session, activeTenant, cloudStatus, signOut, impersonateTenant } = useAmanah();
+  const { state, session, activeTenant, cloudStatus, signOut, impersonateTenant } = useAmanah();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
@@ -54,7 +60,11 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
     }
   });
   const [profileOpen, setProfileOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
   const isSuperAdmin = session?.role === 'd3_super_admin';
@@ -94,9 +104,20 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
       if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
         setProfileOpen(false);
       }
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setProfileOpen(false);
+      if (e.key === 'Escape') {
+        setProfileOpen(false);
+        setNotifOpen(false);
+        setSwitcherOpen(false);
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleKeyDown);
@@ -121,32 +142,103 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
     return Boolean(features[flag]);
   };
   const showAudienceIntelligence = activeDisplayTier !== 'Starter';
+  const activeTenantId = activeTenant?.id || 'tenant-sg-001';
 
-  const navItems = [
+  const liveCounts = useMemo(() => {
+    const tenantOrders = state.orders.filter((o) => o.tenant_id === activeTenantId);
+    const pendingPaynow = state.payments.filter(
+      (p) => p.tenant_id === activeTenantId && p.status === 'pending_verification'
+    );
+    const openExceptions = state.exceptions.filter(
+      (e) => e.tenant_id === activeTenantId && e.status === 'open'
+    );
+    const openTickets = (state.supportTickets || []).filter((t) =>
+      isSuperAdmin && !isImpersonating
+        ? t.status !== 'resolved'
+        : t.tenant_id === activeTenantId && t.status !== 'resolved'
+    );
+    return {
+      ordersCount: tenantOrders.length,
+      pendingPaynow,
+      openExceptions,
+      openTickets,
+      totalAlerts: pendingPaynow.length + openExceptions.length + openTickets.length,
+    };
+  }, [state.orders, state.payments, state.exceptions, state.supportTickets, activeTenantId, isSuperAdmin, isImpersonating]);
+
+  type NavItem = {
+    to: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    end?: boolean;
+    badge?: string;
+    count?: number;
+    countTone?: 'amber' | 'rose' | 'neutral';
+  };
+
+  const navSections: Array<{ heading: string; items: NavItem[] }> = [
     ...(isSuperAdmin
-      ? [{ to: '/super-admin', label: 'SaaS Agencies', icon: Building2 }]
+      ? [
+          {
+            heading: 'Agency Cloud',
+            items: [{ to: '/super-admin', label: 'SaaS Agencies', icon: Building2 }],
+          },
+        ]
       : []),
-    { to: '/admin', label: 'Executive Dashboard', icon: LayoutDashboard, end: true },
-    ...(featureAllowed('share_pooling_1_7')
-      ? [{ to: '/admin/quotas', label: 'Quotas & 1/7 Pooling', icon: Layers }]
-      : []),
-    { to: '/admin/orders', label: 'Orders & Participants', icon: ShoppingBag },
-    { to: '/admin/payments', label: 'Payments Ledger', icon: CreditCard },
-    ...(featureAllowed('sg_cold_chain')
-      ? [{ to: '/admin/deliveries', label: 'SG Cold-Chain Dispatch', icon: Truck }]
-      : []),
-    ...(featureAllowed('qr_certificates')
-      ? [{ to: '/admin/certificates', label: 'QR Certificates', icon: Award }]
-      : []),
-    ...(featureAllowed('hmac_webhooks')
-      ? [{ to: '/admin/integrations', label: 'Webhooks & Sync', icon: Webhook }]
-      : []),
-    ...(showAudienceIntelligence
-      ? [{ to: '/admin/audience', label: 'Audience Intelligence', icon: Sparkles, badge: 'Phase 2' }]
-      : []),
-    { to: '/admin/support', label: 'D3 Support & Add-Ons', icon: LifeBuoy },
-    { to: '/admin/settings', label: 'Team & Agency Info', icon: Settings },
-  ];
+    {
+      heading: 'Operations',
+      items: [
+        { to: '/admin', label: 'Executive Dashboard', icon: LayoutDashboard, end: true },
+        ...(featureAllowed('share_pooling_1_7')
+          ? [{ to: '/admin/quotas', label: 'Quotas & 1/7 Pooling', icon: Layers }]
+          : []),
+        {
+          to: '/admin/orders',
+          label: 'Orders & Participants',
+          icon: ShoppingBag,
+          count: liveCounts.ordersCount,
+          countTone: 'neutral' as const,
+        },
+        {
+          to: '/admin/payments',
+          label: 'Payments Ledger',
+          icon: CreditCard,
+          count: liveCounts.pendingPaynow.length > 0 ? liveCounts.pendingPaynow.length : undefined,
+          countTone: 'amber' as const,
+        },
+      ],
+    },
+    {
+      heading: 'Fulfilment',
+      items: [
+        ...(featureAllowed('sg_cold_chain')
+          ? [{ to: '/admin/deliveries', label: 'SG Cold-Chain Dispatch', icon: Truck }]
+          : []),
+        ...(featureAllowed('qr_certificates')
+          ? [{ to: '/admin/certificates', label: 'QR Certificates', icon: Award }]
+          : []),
+      ],
+    },
+    {
+      heading: 'Platform',
+      items: [
+        ...(featureAllowed('hmac_webhooks')
+          ? [{ to: '/admin/integrations', label: 'Webhooks & Sync', icon: Webhook }]
+          : []),
+        ...(showAudienceIntelligence
+          ? [{ to: '/admin/audience', label: 'Audience Intelligence', icon: Sparkles, badge: 'Phase 2' }]
+          : []),
+        {
+          to: '/admin/support',
+          label: 'D3 Support & Add-Ons',
+          icon: LifeBuoy,
+          count: liveCounts.openTickets.length > 0 ? liveCounts.openTickets.length : undefined,
+          countTone: 'rose' as const,
+        },
+        { to: '/admin/settings', label: 'Team & Agency Info', icon: Settings },
+      ],
+    },
+  ].filter((sec) => sec.items.length > 0);
 
   const renderSidebar = (isCompact: boolean) => (
     <div
@@ -231,41 +323,131 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
         </button>
       </div>
 
-      {/* Navigation Links */}
-      <nav className={`flex-1 overflow-y-auto py-3 space-y-0.5 ${isCompact ? 'px-2' : 'px-3'}`}>
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              onClick={() => setMobileOpen(false)}
-              title={isCompact ? item.label : undefined}
-              className={({ isActive }) =>
-                `flex items-center rounded-xl text-[13px] font-medium transition-colors ${
-                  isCompact ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2'
-                } ${
-                  isActive
-                    ? 'bg-white/15 text-white shadow-sm'
-                    : 'text-white/75 hover:text-white hover:bg-white/10'
-                }`
-              }
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              {!isCompact && (
-                <span className="truncate flex-1 flex items-center justify-between gap-1.5">
-                  <span className="truncate">{item.label}</span>
-                  {'badge' in item && item.badge && (
-                    <span className="px-1.5 py-0.5 rounded bg-[#F5C518]/20 text-[#F5C518] text-[9px] font-extrabold uppercase tracking-wider shrink-0">
-                      {item.badge}
+      {/* GoHighLevel-Style Sub-Account Quick-Switcher (Super Admin) */}
+      {isSuperAdmin && !isCompact && (
+        <div className="px-3 pt-3 pb-1 shrink-0 relative">
+          <button
+            type="button"
+            onClick={() => setSwitcherOpen((prev) => !prev)}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.13] border border-white/10 text-left transition-colors"
+            title="Switch between Agency Cloud and Client Sub-Accounts"
+          >
+            <div className="min-w-0">
+              <div className="text-[9px] font-semibold uppercase tracking-widest text-[#F5C518]/90">
+                {isImpersonating ? 'Active Sub-Account' : 'Agency Control Plane'}
+              </div>
+              <div className="text-xs font-semibold text-white truncate">
+                {isImpersonating && activeTenant ? activeTenant.brand_name : 'D3 Agency Cloud (All)'}
+              </div>
+            </div>
+            <ChevronsUpDown className="w-3.5 h-3.5 text-white/60 shrink-0" />
+          </button>
+
+          {switcherOpen && (
+            <div className="absolute left-3 right-3 mt-1.5 rounded-xl bg-[#090C2B] border border-white/15 shadow-2xl overflow-hidden z-40 py-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setSwitcherOpen(false);
+                  setMobileOpen(false);
+                  impersonateTenant(null);
+                  navigate('/super-admin');
+                }}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs text-white hover:bg-white/10 transition-colors"
+              >
+                <span className="font-semibold truncate">D3 Agency Cloud (All)</span>
+                {!isImpersonating && <Check className="w-3.5 h-3.5 text-[#F5C518] shrink-0" />}
+              </button>
+              <div className="my-1 border-t border-white/10" />
+              <div className="px-3 py-1 text-[9px] font-semibold uppercase tracking-widest text-white/45">
+                Switch to Sub-Account
+              </div>
+              <div className="max-h-48 overflow-y-auto">
+                {state.tenants.map((t) => {
+                  const selected = isImpersonating && activeTenant?.id === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        setSwitcherOpen(false);
+                        setMobileOpen(false);
+                        impersonateTenant(t.id);
+                        navigate('/admin');
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs text-white/85 hover:text-white hover:bg-white/10 transition-colors"
+                    >
+                      <div className="min-w-0 text-left">
+                        <div className="font-medium truncate">{t.brand_name}</div>
+                        <div className="text-[10px] text-white/45 truncate">{t.plan_tier} | {t.slug}</div>
+                      </div>
+                      {selected && <Check className="w-3.5 h-3.5 text-[#F5C518] shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Categorized Enterprise Navigation */}
+      <nav className={`flex-1 overflow-y-auto py-3 space-y-4 ${isCompact ? 'px-2' : 'px-3'}`}>
+        {navSections.map((section) => (
+          <div key={section.heading} className="space-y-0.5">
+            {!isCompact && (
+              <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/40">
+                {section.heading}
+              </div>
+            )}
+            {section.items.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  onClick={() => setMobileOpen(false)}
+                  title={isCompact ? item.label : undefined}
+                  className={({ isActive }) =>
+                    `flex items-center rounded-xl text-[13px] font-medium transition-all ${
+                      isCompact ? 'justify-center px-2 py-2.5' : 'gap-2.5 px-3 py-2'
+                    } ${
+                      isActive
+                        ? 'bg-white/[0.14] text-white border-l-[3px] border-[#F5C518] shadow-xs'
+                        : 'text-white/70 hover:text-white hover:bg-white/[0.08] border-l-[3px] border-transparent'
+                    }`
+                  }
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  {!isCompact && (
+                    <span className="truncate flex-1 flex items-center justify-between gap-1.5">
+                      <span className="truncate">{item.label}</span>
+                      {item.badge && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#F5C518]/20 text-[#F5C518] text-[9px] font-bold uppercase tracking-wider shrink-0">
+                          {item.badge}
+                        </span>
+                      )}
+                      {typeof item.count === 'number' && !item.badge && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${
+                            item.countTone === 'amber'
+                              ? 'bg-[#F5C518] text-[#0D113E]'
+                              : item.countTone === 'rose'
+                              ? 'bg-[#E93A7D] text-white'
+                              : 'bg-white/12 text-white/80'
+                          }`}
+                        >
+                          {item.count}
+                        </span>
+                      )}
                     </span>
                   )}
-                </span>
-              )}
-            </NavLink>
-          );
-        })}
+                </NavLink>
+              );
+            })}
+          </div>
+        ))}
 
         <div className="pt-3 mt-3 border-t border-white/10 space-y-0.5">
           {featureAllowed('farm_partner_pwa') && (
@@ -454,6 +636,21 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {/* Enterprise Global Command Bar Trigger (Ctrl+K) */}
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                className="hidden md:inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#F4F6FB] hover:bg-slate-200/70 border border-[#E2E8F0] text-xs text-slate-500 transition-colors"
+                title="Quick jump to sub-accounts, orders, or modules (Ctrl+K)"
+              >
+                <Search className="w-3.5 h-3.5 text-slate-400" />
+                <span className="hidden xl:inline">Search agencies, orders...</span>
+                <span className="xl:hidden">Search...</span>
+                <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#E2E8F0] text-[10px] font-mono-code text-slate-500">
+                  Ctrl K
+                </kbd>
+              </button>
+
               {/* Live Tier Demo Switcher (Starter | Growth | Enterprise) */}
               {canToggleDemoTier && (
                 <div
@@ -523,6 +720,99 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
                   {activeTenant.country} | {activeTenant.currency}
                 </span>
               )}
+
+              {/* Live Notifications Center Bell */}
+              <div className="relative" ref={notifRef}>
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen((prev) => !prev)}
+                  className="relative p-2 rounded-xl bg-[#F4F6FB] hover:bg-slate-200/70 border border-[#E2E8F0] text-[#0D113E] transition-colors"
+                  aria-label="Open notifications"
+                  title="Live Operational Alerts"
+                >
+                  <Bell className="w-4 h-4" />
+                  {liveCounts.totalAlerts > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E93A7D] text-white text-[10px] font-bold flex items-center justify-center">
+                      {liveCounts.totalAlerts > 9 ? '9+' : liveCounts.totalAlerts}
+                    </span>
+                  )}
+                </button>
+
+                {notifOpen && (
+                  <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-white border border-[#E2E8F0] shadow-2xl overflow-hidden z-50">
+                    <div className="px-4 py-3 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between">
+                      <span className="font-heading font-semibold text-xs text-[#0D113E]">
+                        Operational Alerts ({liveCounts.totalAlerts})
+                      </span>
+                      <span className="text-[10px] font-semibold text-emerald-600">Live</span>
+                    </div>
+                    <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
+                      {liveCounts.totalAlerts === 0 ? (
+                        <div className="p-6 text-center text-slate-500">
+                          All clear. Zero pending alerts.
+                        </div>
+                      ) : (
+                        <>
+                          {liveCounts.openExceptions.map((ex) => (
+                            <Link
+                              key={ex.id}
+                              to="/admin/orders"
+                              onClick={() => setNotifOpen(false)}
+                              className="flex items-start gap-2.5 p-3 hover:bg-[#F4F6FB] transition-colors"
+                            >
+                              <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                              <div className="min-w-0">
+                                <div className="font-semibold text-[#0D113E] truncate">
+                                  {ex.title} ({ex.incoming_order_ref})
+                                </div>
+                                <div className="text-[11px] text-slate-500 line-clamp-2">
+                                  {ex.description}
+                                </div>
+                              </div>
+                            </Link>
+                          ))}
+                          {liveCounts.pendingPaynow.map((pm) => (
+                            <Link
+                              key={pm.id}
+                              to="/admin/payments"
+                              onClick={() => setNotifOpen(false)}
+                              className="flex items-start gap-2.5 p-3 hover:bg-[#F4F6FB] transition-colors"
+                            >
+                              <CreditCard className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                              <div className="min-w-0">
+                                <div className="font-semibold text-[#0D113E] truncate">
+                                  PayNow Pending ({pm.order_ref})
+                                </div>
+                                <div className="text-[11px] text-slate-500">
+                                  Ref: {pm.paynow_ref || pm.payment_ref}
+                                </div>
+                              </div>
+                            </Link>
+                          ))}
+                          {liveCounts.openTickets.map((tk) => (
+                            <Link
+                              key={tk.id}
+                              to={isSuperAdmin && !isImpersonating ? '/super-admin' : '/admin/support'}
+                              onClick={() => setNotifOpen(false)}
+                              className="flex items-start gap-2.5 p-3 hover:bg-[#F4F6FB] transition-colors"
+                            >
+                              <LifeBuoy className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
+                              <div className="min-w-0">
+                                <div className="font-semibold text-[#0D113E] truncate">
+                                  {tk.subject}
+                                </div>
+                                <div className="text-[11px] text-slate-500">
+                                  {tk.tenant_name} | {tk.category}
+                                </div>
+                              </div>
+                            </Link>
+                          ))}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
 
               {/* Top-Right Profile Dropdown Pill */}
               <div className="relative" ref={profileRef}>
@@ -648,6 +938,8 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
           {children}
         </main>
       </div>
+
+      <EnterpriseCommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
     </div>
   );
 };

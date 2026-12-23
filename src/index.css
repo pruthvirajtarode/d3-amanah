@@ -37,6 +37,25 @@ th {
   font-variant-numeric: tabular-nums;
 }
 
+/* Slim Enterprise Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.5);
+}
+
 .font-mono-code {
   font-family: 'JetBrains Mono', monospace;
 }
