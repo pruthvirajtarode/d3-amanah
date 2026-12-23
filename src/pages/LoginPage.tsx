@@ -163,19 +163,23 @@ export const LoginPage: React.FC = () => {
             ))}
           </div>
 
-          {/* Subtle Storefront Preview Links */}
-          <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-white/65">
-            {state.tenants.map((t) => (
-              <Link
+          {/* Public Demo Storefront Link (strictly scoped to official SG demo tenant only) */}
+          {state.tenants
+            .filter((t) => t.slug === 'd3-amanah-sg')
+            .map((t) => (
+              <div
                 key={t.id}
-                to={`/book/${t.slug}`}
-                className="inline-flex items-center gap-1.5 hover:text-[#F5C518] transition-colors font-medium"
+                className="flex items-center justify-center text-xs text-white/75"
               >
-                <span>{t.brand_name}</span>
-                <ExternalLink className="w-3 h-3" />
-              </Link>
+                <Link
+                  to={`/book/${t.slug}`}
+                  className="inline-flex items-center gap-1.5 hover:text-[#F5C518] transition-colors font-medium"
+                >
+                  <span>{t.brand_name}</span>
+                  <ExternalLink className="w-3 h-3" />
+                </Link>
+              </div>
             ))}
-          </div>
         </div>
       </div>
 
