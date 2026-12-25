@@ -51,6 +51,7 @@ import {
   TIER_PRICING_SGD,
   TIER_SETUP_FEE_SGD,
   formatCurrency,
+  getEffectiveTenantMrr,
 } from '../lib/domainEngine';
 import type { Currency, PlanTier, Tenant } from '../types/amanah';
 
@@ -115,6 +116,8 @@ export const SuperAdminPage: React.FC = () => {
     whatsapp_number: '',
     custom_domain: '',
     plan_tier: 'Growth' as PlanTier,
+    monthly_discount_pct: 0,
+    discount_note: '',
   });
 
   const managedTenant = useMemo(
@@ -137,7 +140,7 @@ export const SuperAdminPage: React.FC = () => {
     const activeAgencies = state.tenants.filter((t) => t.is_active).length;
     const totalMrr = state.tenants
       .filter((t) => t.is_active)
-      .reduce((sum, t) => sum + (t.monthly_fee_sgd || TIER_PRICING_SGD[t.plan_tier]), 0);
+      .reduce((sum, t) => sum + getEffectiveTenantMrr(t).netMrr, 0);
     const totalGmvSgdEquiv = state.orders.reduce((sum, o) => {
       const tenant = state.tenants.find((t) => t.id === o.tenant_id);
       const rate = tenant?.currency === 'MYR' ? 0.3 : 1;
@@ -158,13 +161,13 @@ export const SuperAdminPage: React.FC = () => {
   const mrrByPlanData = useMemo(() => {
     const starterNow = state.tenants
       .filter((t) => t.is_active && t.plan_tier === 'Starter')
-      .reduce((s, t) => s + t.monthly_fee_sgd, 0);
+      .reduce((s, t) => s + getEffectiveTenantMrr(t).netMrr, 0);
     const growthNow = state.tenants
       .filter((t) => t.is_active && t.plan_tier === 'Growth')
-      .reduce((s, t) => s + t.monthly_fee_sgd, 0);
+      .reduce((s, t) => s + getEffectiveTenantMrr(t).netMrr, 0);
     const enterpriseNow = state.tenants
       .filter((t) => t.is_active && t.plan_tier === 'Enterprise')
-      .reduce((s, t) => s + t.monthly_fee_sgd, 0);
+      .reduce((s, t) => s + getEffectiveTenantMrr(t).netMrr, 0);
 
     return [
       { month: 'Jul', Starter: 149, Growth: 349, Enterprise: 0 },
@@ -227,6 +230,8 @@ export const SuperAdminPage: React.FC = () => {
       whatsapp_number: '',
       custom_domain: '',
       plan_tier: 'Growth',
+      monthly_discount_pct: 0,
+      discount_note: '',
     });
     setShowCreate(true);
   };
@@ -257,6 +262,8 @@ export const SuperAdminPage: React.FC = () => {
       whatsapp_number: t.whatsapp_number,
       custom_domain: t.custom_domain,
       plan_tier: t.plan_tier,
+      monthly_discount_pct: t.monthly_discount_pct || 0,
+      discount_note: t.discount_note || '',
     });
     setShowCreate(true);
   };
@@ -281,9 +288,20 @@ export const SuperAdminPage: React.FC = () => {
       form.brand_name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
     if (editingTenant) {
-      updateTenant(editingTenant.id, { ...form, slug });
+      updateTenant(editingTenant.id, {
+        ...form,
+        slug,
+        monthly_discount_pct: Math.min(100, Math.max(0, Number(form.monthly_discount_pct) || 0)),
+        discount_note: form.discount_note.trim() || undefined,
+      });
     } else {
-      createTenant({ ...form, slug });
+      const created = createTenant({ ...form, slug });
+      if (form.monthly_discount_pct > 0 || form.discount_note.trim()) {
+        updateTenant(created.id, {
+          monthly_discount_pct: Math.min(100, Math.max(0, Number(form.monthly_discount_pct) || 0)),
+          discount_note: form.discount_note.trim() || undefined,
+        });
+      }
     }
     setShowCreate(false);
   };
@@ -798,7 +816,22 @@ export const SuperAdminPage: React.FC = () => {
                             </span>
                           </td>
                           <td className="py-3 pr-3 font-mono-code font-bold text-[#0D113E]">
-                            S${t.monthly_fee_sgd}/mo
+                            {(() => {
+                              const m = getEffectiveTenantMrr(t);
+                              return m.discountPct > 0 ? (
+                                <div>
+                                  <span className="line-through text-slate-400 text-[11px] mr-1">
+                                    S${m.listMrr}
+                                  </span>
+                                  <span className="text-emerald-700">S${m.netMrr}/mo</span>
+                                  <span className="ml-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px]">
+                                    -{m.discountPct}%
+                                  </span>
+                                </div>
+                              ) : (
+                                <>S${m.netMrr}/mo</>
+                              );
+                            })()}
                           </td>
                           <td className="py-3 pr-3">
                             <span className="font-semibold text-slate-700">
@@ -912,7 +945,17 @@ export const SuperAdminPage: React.FC = () => {
                             {tenant.plan_tier}
                           </span>
                           <div className="font-mono-code text-[11px] font-bold text-emerald-700 mt-1">
-                            S${tenant.monthly_fee_sgd}/mo
+                            {(() => {
+                              const m = getEffectiveTenantMrr(tenant);
+                              return m.discountPct > 0 ? (
+                                <span>
+                                  <span className="line-through text-slate-400 mr-1">S${m.listMrr}</span>
+                                  S${m.netMrr}/mo (-{m.discountPct}%)
+                                </span>
+                              ) : (
+                                <>S${m.netMrr}/mo</>
+                              );
+                            })()}
                           </div>
                         </div>
                       </div>
@@ -1476,6 +1519,49 @@ export const SuperAdminPage: React.FC = () => {
                 ) : (
                   <div className="text-xs text-emerald-700 font-semibold">
                     Annual Upfront: S${(TIER_PRICING_SGD[form.plan_tier] * 12).toLocaleString()}/yr (One-time setup fee waived)
+                  </div>
+                )}
+
+                {/* Super Admin Custom Account Discount Control */}
+                <div className="grid sm:grid-cols-2 gap-3 pt-2 border-t border-[#E2E8F0]">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Super Admin Account Discount (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={form.monthly_discount_pct}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          monthly_discount_pct: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
+                        })
+                      }
+                      className="w-full px-3 py-1.5 rounded-xl border border-[#E2E8F0] bg-white font-mono-code text-xs font-bold text-[#0D113E]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Discount Reason / Promo Note
+                    </label>
+                    <input
+                      type="text"
+                      value={form.discount_note}
+                      onChange={(e) => setForm({ ...form, discount_note: e.target.value })}
+                      placeholder="e.g. Founding SG Cohort 20% Off"
+                      className="w-full px-3 py-1.5 rounded-xl border border-[#E2E8F0] bg-white text-xs"
+                    />
+                  </div>
+                </div>
+                {form.monthly_discount_pct > 0 && (
+                  <div className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                    Net Discounted MRR: S$
+                    {Math.round(
+                      TIER_PRICING_SGD[form.plan_tier] * (1 - form.monthly_discount_pct / 100)
+                    )}
+                    /mo ({form.monthly_discount_pct}% off S${TIER_PRICING_SGD[form.plan_tier]}/mo)
                   </div>
                 )}
               </div>

@@ -1,0 +1,1245 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  BarChart3,
+  Calculator,
+  CheckCircle2,
+  Clock,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Paperclip,
+  Pencil,
+  Plus,
+  Receipt,
+  ShieldAlert,
+  Trash2,
+  TrendingUp,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { jsPDF } from 'jspdf';
+import { AdminLayout } from '../components/Layout';
+import { SEED_STATE } from '../data/seedData';
+import { useAmanah } from '../context/AmanahContext';
+import {
+  EXPENSE_CATEGORY_META,
+  calculateCustomerGrowthMetrics,
+  calculateLivePnL,
+  calculateProgrammeUnitEconomics,
+  exportToCsv,
+  formatCurrency,
+} from '../lib/domainEngine';
+import type { ExpenseCategory, ExpenseEntry } from '../types/amanah';
+
+type FinanceSubTab = 'pnl' | 'expenses' | 'unit_econ' | 'growth_ltv';
+
+export const OperationsFinancePage: React.FC = () => {
+  const {
+    state,
+    session,
+    activeTenant,
+    addExpense,
+    updateExpense,
+    deleteExpense,
+    updateProgrammeDefaultCogs,
+  } = useAmanah();
+
+  const [tab, setTab] = useState<FinanceSubTab>('pnl');
+  const [basisMode, setBasisMode] = useState<'cash' | 'accrued'>('accrued');
+  const [ltvDisplayMode, setLtvDisplayMode] = useState<'gross_profit' | 'revenue'>('gross_profit');
+  const [categoryFilter, setCategoryFilter] = useState<ExpenseCategory | 'all'>('all');
+  const [cohortFilter, setCohortFilter] = useState<string>('all');
+
+  // Add/Edit Expense Modal state
+  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+  const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
+  const [formDate, setFormDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [formCategory, setFormCategory] = useState<ExpenseCategory>('cogs');
+  const [formProgrammeId, setFormProgrammeId] = useState<string>('');
+  const [formDescription, setFormDescription] = useState('');
+  const [formVendor, setFormVendor] = useState('');
+  const [formAmount, setFormAmount] = useState('');
+  const [formFxCurrency, setFormFxCurrency] = useState('');
+  const [formFxRate, setFormFxRate] = useState('');
+  const [formStatus, setFormStatus] = useState<'paid' | 'pending_payable'>('paid');
+  const [formReceiptName, setFormReceiptName] = useState('');
+  const [formReceiptUrl, setFormReceiptUrl] = useState('');
+
+  const tenantId = activeTenant?.id || 'tenant-sg-001';
+  const currency = activeTenant?.currency || 'SGD';
+
+  // Strictly enforce Owner / Admin / Finance RBAC
+  const canAccessFinance =
+    session?.role === 'd3_super_admin' ||
+    session?.role === 'agency_admin' ||
+    session?.role === 'finance_staff';
+
+  const tenantProgrammes = useMemo(
+    () => state.programmes.filter((p) => p.tenant_id === tenantId),
+    [state.programmes, tenantId]
+  );
+
+  const tenantOrders = useMemo(
+    () => state.orders.filter((o) => o.tenant_id === tenantId),
+    [state.orders, tenantId]
+  );
+
+  const tenantExpenses = useMemo(() => {
+    const source = state.expenses && state.expenses.length > 0 ? state.expenses : SEED_STATE.expenses || [];
+    return source.filter((e) => e.tenant_id === tenantId);
+  }, [state.expenses, tenantId]);
+
+  const pnl = useMemo(
+    () => calculateLivePnL(tenantOrders, tenantExpenses, tenantProgrammes, basisMode),
+    [tenantOrders, tenantExpenses, tenantProgrammes, basisMode]
+  );
+
+  const unitEconRows = useMemo(
+    () => calculateProgrammeUnitEconomics(tenantOrders, tenantExpenses, tenantProgrammes, basisMode),
+    [tenantOrders, tenantExpenses, tenantProgrammes, basisMode]
+  );
+
+  const growth = useMemo(
+    () =>
+      calculateCustomerGrowthMetrics(
+        tenantOrders,
+        tenantExpenses,
+        tenantProgrammes,
+        pnl.grossMarginPct
+      ),
+    [tenantOrders, tenantExpenses, tenantProgrammes, pnl.grossMarginPct]
+  );
+
+  const filteredExpenses = useMemo(() => {
+    return tenantExpenses.filter((e) =>
+      categoryFilter === 'all' ? true : e.category === categoryFilter
+    );
+  }, [tenantExpenses, categoryFilter]);
+
+  const filteredCohorts = useMemo(() => {
+    if (cohortFilter === 'all') return growth.cohorts;
+    return growth.cohorts.filter((c) => c.programmeId === cohortFilter);
+  }, [growth.cohorts, cohortFilter]);
+
+  const expensePieData = useMemo(() => {
+    const rows = [
+      { name: 'Direct COGS', value: pnl.totalCogs, color: EXPENSE_CATEGORY_META.cogs.color },
+      { name: 'Marketing', value: pnl.opexByCategory.marketing, color: EXPENSE_CATEGORY_META.marketing.color },
+      { name: 'Manpower', value: pnl.opexByCategory.manpower, color: EXPENSE_CATEGORY_META.manpower.color },
+      { name: 'Logistics', value: pnl.opexByCategory.logistics, color: EXPENSE_CATEGORY_META.logistics.color },
+      { name: 'Fixed / Tech', value: pnl.opexByCategory.fixed_overhead, color: EXPENSE_CATEGORY_META.fixed_overhead.color },
+    ].filter((r) => r.value > 0);
+    return rows;
+  }, [pnl]);
+
+  const pnlBarData = useMemo(
+    () => [
+      { name: 'Gross Revenue', amount: Math.round(pnl.grossRevenue), fill: '#0D113E' },
+      { name: 'Direct COGS', amount: Math.round(pnl.totalCogs), fill: '#E93A7D' },
+      { name: 'Gross Profit', amount: Math.round(pnl.grossProfit), fill: '#2563EB' },
+      { name: 'OpEx', amount: Math.round(pnl.totalOpex), fill: '#F59E0B' },
+      { name: 'Net Profit', amount: Math.round(pnl.netProfit), fill: pnl.netProfit >= 0 ? '#10B981' : '#EF4444' },
+    ],
+    [pnl]
+  );
+
+  const openNewExpense = () => {
+    setEditingExpenseId(null);
+    setFormDate(new Date().toISOString().slice(0, 10));
+    setFormCategory('cogs');
+    setFormProgrammeId('');
+    setFormDescription('');
+    setFormVendor('');
+    setFormAmount('');
+    setFormFxCurrency('');
+    setFormFxRate('');
+    setFormStatus('paid');
+    setFormReceiptName('');
+    setFormReceiptUrl('');
+    setExpenseModalOpen(true);
+  };
+
+  const openEditExpense = (exp: ExpenseEntry) => {
+    setEditingExpenseId(exp.id);
+    setFormDate(exp.date);
+    setFormCategory(exp.category);
+    setFormProgrammeId(exp.programme_id || '');
+    setFormDescription(exp.description);
+    setFormVendor(exp.vendor);
+    setFormAmount(String(exp.amount));
+    setFormFxCurrency(exp.fx_currency || '');
+    setFormFxRate(exp.fx_rate ? String(exp.fx_rate) : '');
+    setFormStatus(exp.payment_status);
+    setFormReceiptName(exp.receipt_name || '');
+    setFormReceiptUrl(exp.receipt_url || '');
+    setExpenseModalOpen(true);
+  };
+
+  const handleReceiptFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFormReceiptName(file.name);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setFormReceiptUrl(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveExpense = (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericAmount = Number(formAmount);
+    if (!formDescription.trim() || !formVendor.trim() || !Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return;
+    }
+    const payload = {
+      tenant_id: tenantId,
+      date: formDate,
+      category: formCategory,
+      programme_id: formProgrammeId || undefined,
+      description: formDescription.trim(),
+      vendor: formVendor.trim(),
+      amount: numericAmount,
+      currency,
+      fx_currency: formFxCurrency.trim() || undefined,
+      fx_rate: formFxRate ? Number(formFxRate) : undefined,
+      payment_status: formStatus,
+      receipt_name: formReceiptName || undefined,
+      receipt_url: formReceiptUrl || undefined,
+    };
+    if (editingExpenseId) {
+      updateExpense(editingExpenseId, payload);
+    } else {
+      addExpense(payload);
+    }
+    setExpenseModalOpen(false);
+  };
+
+  const handleExportPnLCsv = () => {
+    exportToCsv(
+      `d3-amanah-pnl-${basisMode}-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Line Item', 'Basis', 'Amount', 'Margin / Notes'],
+      [
+        ['Gross Revenue', basisMode.toUpperCase(), pnl.grossRevenue.toFixed(2), `${tenantOrders.length} orders`],
+        ['Less: Direct COGS (Manual + Auto Default)', basisMode.toUpperCase(), (-pnl.totalCogs).toFixed(2), 'Livestock, slaughter, freight'],
+        ['Gross Profit', basisMode.toUpperCase(), pnl.grossProfit.toFixed(2), `${pnl.grossMarginPct}% Gross Margin`],
+        ['Less: Marketing & Acquisition', basisMode.toUpperCase(), (-pnl.opexByCategory.marketing).toFixed(2), 'Ads, sponsorships, flyers'],
+        ['Less: Manpower & Admin', basisMode.toUpperCase(), (-pnl.opexByCategory.manpower).toFixed(2), 'Packers, staff, ground reps'],
+        ['Less: Logistics & Delivery', basisMode.toUpperCase(), (-pnl.opexByCategory.logistics).toFixed(2), 'Chilled vans, 3PL riders'],
+        ['Less: Fixed / Tech Overhead', basisMode.toUpperCase(), (-pnl.opexByCategory.fixed_overhead).toFixed(2), 'Platform, gateway, storage'],
+        ['Net Profit (EBITDA)', basisMode.toUpperCase(), pnl.netProfit.toFixed(2), `${pnl.netMarginPct}% Net Margin`],
+        ['Pending Supplier Payables', 'MEMO', pnl.pendingPayables.toFixed(2), 'Owed to overseas farms / vendors'],
+      ]
+    );
+  };
+
+  const handleExportPnLPdf = () => {
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    doc.setFillColor(13, 17, 62);
+    doc.rect(0, 0, 210, 32, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(16);
+    doc.text(`${activeTenant?.brand_name || 'D3 Amanah'} | Live P&L Statement`, 14, 15);
+    doc.setFontSize(10);
+    doc.setTextColor(245, 197, 24);
+    doc.text(
+      `Accounting Basis: ${basisMode.toUpperCase()} | Generated: ${new Date().toISOString().slice(0, 10)} | Currency: ${currency}`,
+      14,
+      23
+    );
+
+    doc.setTextColor(15, 23, 42);
+    doc.setFontSize(11);
+    const lines: Array<[string, string, boolean]> = [
+      ['Gross Revenue (Confirmed Orders)', formatCurrency(pnl.grossRevenue, currency), true],
+      ['Less: Direct COGS (Livestock, Slaughter, Freight)', `(${formatCurrency(pnl.totalCogs, currency)})`, false],
+      [`Gross Profit (${pnl.grossMarginPct}% Gross Margin)`, formatCurrency(pnl.grossProfit, currency), true],
+      ['Less: Marketing & Acquisition Spend', `(${formatCurrency(pnl.opexByCategory.marketing, currency)})`, false],
+      ['Less: Manpower & Admin', `(${formatCurrency(pnl.opexByCategory.manpower, currency)})`, false],
+      ['Less: Logistics & Cold-Chain Delivery', `(${formatCurrency(pnl.opexByCategory.logistics, currency)})`, false],
+      ['Less: Fixed / Tech Overhead', `(${formatCurrency(pnl.opexByCategory.fixed_overhead, currency)})`, false],
+      [`Net Profit / EBITDA (${pnl.netMarginPct}% Net Margin)`, formatCurrency(pnl.netProfit, currency), true],
+      ['Memo: Pending Supplier Payables (Accrued Liability)', formatCurrency(pnl.pendingPayables, currency), false],
+    ];
+
+    let y = 46;
+    lines.forEach(([label, val, bold]) => {
+      doc.setFont('helvetica', bold ? 'bold' : 'normal');
+      doc.text(label, 14, y);
+      doc.text(val, 196, y, { align: 'right' });
+      doc.setDrawColor(226, 232, 240);
+      doc.line(14, y + 3, 196, y + 3);
+      y += 11;
+    });
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.text('Customer Growth & Unit Economics Snapshot', 14, y + 10);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.text(
+      `Blended CAC: ${formatCurrency(growth.blendedCac, currency)} | Net New CAC: ${formatCurrency(growth.netNewCac, currency)} | Gross Profit LTV: ${formatCurrency(growth.grossProfitLtv, currency)} | LTV:CAC: ${growth.ltvCacRatio}x`,
+      14,
+      y + 18
+    );
+
+    doc.save(`d3-amanah-pnl-${basisMode}-${new Date().toISOString().slice(0, 10)}.pdf`);
+  };
+
+  const handleExportUnitEconCsv = () => {
+    exportToCsv(
+      `d3-amanah-unit-economics-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Programme Route', 'Country', 'Volume Sold', 'Gross Revenue', 'Avg Price', 'Cost / Head', 'Net Profit / Head', 'Margin %'],
+      unitEconRows.map((r) => [
+        r.programmeName,
+        r.country,
+        r.volumeSold,
+        r.grossRevenue.toFixed(2),
+        r.avgPrice.toFixed(2),
+        r.costPerHead.toFixed(2),
+        r.netProfitPerHead.toFixed(2),
+        `${r.marginPct}%`,
+      ])
+    );
+  };
+
+  if (!canAccessFinance) {
+    return (
+      <AdminLayout title="Operations & Finance" subtitle="Restricted to Agency Owner, Admin & Finance Staff">
+        <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-8 max-w-lg mx-auto text-center space-y-3">
+          <ShieldAlert className="w-10 h-10 text-rose-500 mx-auto" />
+          <h2 className="font-heading font-bold text-lg text-[#0D113E]">
+            Owner / Admin Access Required
+          </h2>
+          <p className="text-xs text-slate-500">
+            Financial P&amp;L statements, supplier costing ledgers, and CAC/LTV growth metrics are restricted from field packers, drivers, and volunteers.
+          </p>
+        </div>
+      </AdminLayout>
+    );
+  }
+
+  return (
+    <AdminLayout
+      title="Operations & Finance"
+      subtitle="Live P&L, 5-Bucket Costing Ledger, Programme Unit Economics & Net New CAC / LTV"
+    >
+      <div className="space-y-6">
+        {/* Top Sub-Tab Switcher + Cash/Accrued Global Toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-white border border-[#E2E8F0] shadow-card">
+            {[
+              { id: 'pnl', label: '1. Overview (Live P&L)', icon: BarChart3 },
+              { id: 'expenses', label: '2. Expenses & Costing Ledger', icon: Receipt },
+              { id: 'unit_econ', label: '3. Unit Economics', icon: Calculator },
+              { id: 'growth_ltv', label: '4. Customer Growth & LTV', icon: Users },
+            ].map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id as FinanceSubTab)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    active
+                      ? 'bg-[#0D113E] text-white shadow-xs'
+                      : 'text-slate-600 hover:text-[#0D113E] hover:bg-[#F4F6FB]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Cash vs Accrued Toggle */}
+            <div
+              className="inline-flex items-center rounded-xl bg-white border border-[#E2E8F0] p-0.5 text-xs font-semibold shadow-card"
+              title="Switch between Cash collected/paid vs Accrued full liability including pending overseas supplier invoices"
+            >
+              <button
+                type="button"
+                onClick={() => setBasisMode('cash')}
+                className={`px-3 py-1.5 rounded-lg transition-all ${
+                  basisMode === 'cash'
+                    ? 'bg-[#0D113E] text-[#F5C518]'
+                    : 'text-slate-500 hover:text-[#0D113E]'
+                }`}
+              >
+                Cash Basis
+              </button>
+              <button
+                type="button"
+                onClick={() => setBasisMode('accrued')}
+                className={`px-3 py-1.5 rounded-lg transition-all ${
+                  basisMode === 'accrued'
+                    ? 'bg-[#0D113E] text-[#F5C518]'
+                    : 'text-slate-500 hover:text-[#0D113E]'
+                }`}
+              >
+                Accrued Basis
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={openNewExpense}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold shadow-xs transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Log Expense</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Pending Overseas Supplier Payables Warning Strip */}
+        {pnl.pendingPayables > 0 && (
+          <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                <strong>Supplier Liability Guard:</strong> {formatCurrency(pnl.pendingPayables, currency)} in pending payables (overseas farm/freight invoices) is reserved in <strong>Accrued Basis</strong> so funds owed to suppliers are never prematurely spent.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTab('expenses')}
+              className="px-2.5 py-1 rounded-lg bg-amber-900 text-white text-[11px] font-semibold hover:bg-amber-950 shrink-0"
+            >
+              Review Payables
+            </button>
+          </div>
+        )}
+
+        {/* ==================== TAB 1: LIVE P&L OVERVIEW ==================== */}
+        {tab === 'pnl' && (
+          <div className="space-y-6">
+            {/* Top 4 Executive P&L KPIs */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <div className="rounded-2xl bg-[#0D113E] text-white p-5 shadow-card">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-white/65">
+                  Gross Revenue ({basisMode === 'cash' ? 'Cash Collected' : 'Confirmed Orders'})
+                </div>
+                <div className="font-heading font-extrabold text-2xl mt-2">
+                  {formatCurrency(pnl.grossRevenue, currency)}
+                </div>
+                <div className="text-xs text-[#F5C518] mt-1.5">
+                  Auto-pulled from {tenantOrders.length} active orders
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Gross Profit &amp; Margin
+                </div>
+                <div className="font-heading font-extrabold text-2xl text-[#0D113E] mt-2">
+                  {formatCurrency(pnl.grossProfit, currency)}
+                </div>
+                <div className="text-xs text-blue-600 font-semibold mt-1.5">
+                  {pnl.grossMarginPct}% Gross Margin (COGS: {formatCurrency(pnl.totalCogs, currency)})
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Total Operating Expenses
+                </div>
+                <div className="font-heading font-extrabold text-2xl text-[#0D113E] mt-2">
+                  {formatCurrency(pnl.totalOpex, currency)}
+                </div>
+                <div className="text-xs text-slate-500 mt-1.5">
+                  Marketing + Manpower + Logistics + Fixed
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Net Profit (EBITDA)
+                </div>
+                <div
+                  className={`font-heading font-extrabold text-2xl mt-2 ${
+                    pnl.netProfit >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                  }`}
+                >
+                  {formatCurrency(pnl.netProfit, currency)}
+                </div>
+                <div className="text-xs font-semibold text-slate-600 mt-1.5">
+                  {pnl.netMarginPct}% Net Operating Margin
+                </div>
+              </div>
+            </div>
+
+            {/* P&L Waterfall Table + Charts */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+              {/* Structured P&L Statement */}
+              <div className="xl:col-span-7 bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <div>
+                    <h2 className="font-heading font-bold text-base text-[#0D113E]">
+                      Overall Business P&amp;L Statement ({basisMode === 'cash' ? 'Cash' : 'Accrued'})
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Real-time revenue minus logged direct COGS and operating overheads
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleExportPnLCsv}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F4F6FB] hover:bg-slate-200/70 border border-[#E2E8F0] text-xs font-semibold text-[#0D113E]"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Export CSV</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportPnLPdf}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D113E] hover:bg-[#151B54] text-xs font-semibold text-white"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-[#F5C518]" />
+                      <span>Export PDF</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="divide-y divide-slate-100 text-xs">
+                  <div className="py-2.5 flex items-center justify-between font-bold text-[#0D113E]">
+                    <span>Gross Revenue ({basisMode === 'cash' ? 'Paid / Collected' : 'Confirmed Orders'})</span>
+                    <span className="font-mono-code">{formatCurrency(pnl.grossRevenue, currency)}</span>
+                  </div>
+                  <div className="py-2.5 flex items-center justify-between text-slate-600 pl-3">
+                    <span>Less: Direct COGS (Livestock, Slaughter, Freight)</span>
+                    <span className="font-mono-code text-rose-600">
+                      ({formatCurrency(pnl.totalCogs, currency)})
+                    </span>
+                  </div>
+                  <div className="py-3 flex items-center justify-between font-bold text-[#0D113E] bg-[#F8FAFC] px-3 rounded-xl my-1">
+                    <span>= Gross Profit ({pnl.grossMarginPct}% Gross Margin)</span>
+                    <span className="font-mono-code text-blue-700">{formatCurrency(pnl.grossProfit, currency)}</span>
+                  </div>
+                  <div className="py-2 flex items-center justify-between text-slate-600 pl-3">
+                    <span>Less: Marketing &amp; Acquisition</span>
+                    <span className="font-mono-code">({formatCurrency(pnl.opexByCategory.marketing, currency)})</span>
+                  </div>
+                  <div className="py-2 flex items-center justify-between text-slate-600 pl-3">
+                    <span>Less: Manpower &amp; Admin</span>
+                    <span className="font-mono-code">({formatCurrency(pnl.opexByCategory.manpower, currency)})</span>
+                  </div>
+                  <div className="py-2 flex items-center justify-between text-slate-600 pl-3">
+                    <span>Less: Logistics &amp; Cold-Chain Delivery</span>
+                    <span className="font-mono-code">({formatCurrency(pnl.opexByCategory.logistics, currency)})</span>
+                  </div>
+                  <div className="py-2 flex items-center justify-between text-slate-600 pl-3">
+                    <span>Less: Fixed / Tech Overhead</span>
+                    <span className="font-mono-code">({formatCurrency(pnl.opexByCategory.fixed_overhead, currency)})</span>
+                  </div>
+                  <div
+                    className={`py-3.5 flex items-center justify-between font-extrabold text-sm px-3 rounded-xl mt-2 ${
+                      pnl.netProfit >= 0
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : 'bg-rose-50 text-rose-800 border border-rose-200'
+                    }`}
+                  >
+                    <span>= Net Profit / EBITDA ({pnl.netMarginPct}% Net Margin)</span>
+                    <span className="font-mono-code">{formatCurrency(pnl.netProfit, currency)}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Column: Bar Waterfall + Expense Mix Pie */}
+              <div className="xl:col-span-5 space-y-6">
+                <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+                  <h3 className="font-heading font-bold text-sm text-[#0D113E] mb-3">
+                    Revenue vs Cost Waterfall
+                  </h3>
+                  <div className="h-44">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={pnlBarData}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                        <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                        <YAxis tick={{ fontSize: 10 }} />
+                        <Tooltip />
+                        <Bar dataKey="amount" radius={[6, 6, 0, 0]}>
+                          {pnlBarData.map((entry, idx) => (
+                            <Cell key={idx} fill={entry.fill} />
+                          ))}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+                  <h3 className="font-heading font-bold text-sm text-[#0D113E] mb-3">
+                    Cost Bucket Distribution
+                  </h3>
+                  <div className="grid grid-cols-2 items-center gap-3">
+                    <div className="h-36">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie data={expensePieData} dataKey="value" innerRadius={32} outerRadius={56} paddingAngle={2}>
+                            {expensePieData.map((entry, idx) => (
+                              <Cell key={idx} fill={entry.color} />
+                            ))}
+                          </Pie>
+                          <Tooltip />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <div className="space-y-1.5 text-xs">
+                      {expensePieData.map((item) => (
+                        <div key={item.name} className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-slate-600 truncate">
+                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                            <span className="truncate">{item.name}</span>
+                          </span>
+                          <span className="font-mono-code font-semibold text-[#0D113E]">
+                            {formatCurrency(item.value, currency)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== TAB 2: EXPENSES & COSTING LEDGER ==================== */}
+        {tab === 'expenses' && (
+          <div className="space-y-6">
+            {/* Category Filter Pills */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCategoryFilter('all')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                  categoryFilter === 'all'
+                    ? 'bg-[#0D113E] text-white border-[#0D113E]'
+                    : 'bg-white text-slate-600 border-[#E2E8F0] hover:bg-[#F4F6FB]'
+                }`}
+              >
+                All Buckets ({tenantExpenses.length})
+              </button>
+              {(Object.keys(EXPENSE_CATEGORY_META) as ExpenseCategory[]).map((cat) => {
+                const meta = EXPENSE_CATEGORY_META[cat];
+                const count = tenantExpenses.filter((e) => e.category === cat).length;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategoryFilter(cat)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                      categoryFilter === cat
+                        ? 'bg-[#0D113E] text-white border-[#0D113E]'
+                        : 'bg-white text-slate-600 border-[#E2E8F0] hover:bg-[#F4F6FB]'
+                    }`}
+                  >
+                    {meta.shortLabel} ({count})
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Expense Ledger Table */}
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11px] uppercase tracking-wider text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3">Date</th>
+                      <th className="px-4 py-3">Bucket &amp; Cost Centre</th>
+                      <th className="px-4 py-3">Description &amp; Vendor</th>
+                      <th className="px-4 py-3 text-right">Amount</th>
+                      <th className="px-4 py-3">Status &amp; Receipt</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredExpenses.map((exp) => {
+                      const meta = EXPENSE_CATEGORY_META[exp.category];
+                      const prog = tenantProgrammes.find((p) => p.id === exp.programme_id);
+                      return (
+                        <tr key={exp.id} className="hover:bg-[#F8FAFC]">
+                          <td className="px-4 py-3 font-mono-code text-slate-600 whitespace-nowrap">
+                            {exp.date}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span
+                              className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold text-white"
+                              style={{ backgroundColor: meta.color }}
+                            >
+                              {meta.shortLabel}
+                            </span>
+                            <div className="text-[11px] text-slate-500 mt-1">
+                              {prog ? prog.name : 'Shared / General Business'}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="font-semibold text-[#0D113E]">{exp.description}</div>
+                            <div className="text-[11px] text-slate-500">
+                              Vendor: {exp.vendor}
+                              {exp.fx_rate && exp.fx_currency
+                                ? ` | FX: 1 ${currency} = ${exp.fx_rate} ${exp.fx_currency}`
+                                : ''}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono-code font-bold text-[#0D113E] whitespace-nowrap">
+                            {formatCurrency(exp.amount, exp.currency)}
+                          </td>
+                          <td className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateExpense(exp.id, {
+                                  payment_status:
+                                    exp.payment_status === 'paid' ? 'pending_payable' : 'paid',
+                                })
+                              }
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                exp.payment_status === 'paid'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-amber-50 text-amber-800 border border-amber-200'
+                              }`}
+                              title="Click to toggle Paid vs Pending Payable"
+                            >
+                              {exp.payment_status === 'paid' ? (
+                                <CheckCircle2 className="w-3 h-3" />
+                              ) : (
+                                <Clock className="w-3 h-3" />
+                              )}
+                              {exp.payment_status === 'paid' ? 'Paid' : 'Pending Payable'}
+                            </button>
+                            {exp.receipt_name && (
+                              <div className="flex items-center gap-1 text-[10px] text-blue-600 mt-1">
+                                <Paperclip className="w-3 h-3" />
+                                <span className="truncate max-w-[140px]">{exp.receipt_name}</span>
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => openEditExpense(exp)}
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-[#0D113E] hover:bg-slate-100 mr-1"
+                              title="Edit expense"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteExpense(exp.id)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                              title="Delete expense"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Auto Default COGS Per Head Quick Config */}
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+              <h3 className="font-heading font-bold text-sm text-[#0D113E] mb-1">
+                Auto Default COGS / Head Templates (Optional Time-Saver)
+              </h3>
+              <p className="text-xs text-slate-500 mb-4">
+                Set a default livestock/slaughter cost per head so Live P&amp;L auto-calculates COGS for programmes that do not yet have manual supplier invoices logged.
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                {tenantProgrammes.map((prog) => (
+                  <div
+                    key={prog.id}
+                    className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#0D113E] truncate">{prog.name}</div>
+                      <div className="text-[11px] text-slate-500">
+                        Retail: {formatCurrency(prog.unit_price, currency)}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-[11px] text-slate-500">COGS:</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={prog.default_cogs_per_head ?? Math.round(prog.unit_price * 0.62)}
+                        onChange={(e) =>
+                          updateProgrammeDefaultCogs(prog.id, Number(e.target.value))
+                        }
+                        className="w-20 px-2 py-1 rounded-lg border border-[#E2E8F0] bg-white text-xs font-mono-code font-bold text-[#0D113E] text-right"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== TAB 3: PROGRAMME UNIT ECONOMICS ==================== */}
+        {tab === 'unit_econ' && (
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-heading font-bold text-base text-[#0D113E]">
+                  Programme-Level Unit Economics
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Cost / Head includes Direct COGS, allocated cold-chain delivery, and allocated programme ad spend.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportUnitEconCsv}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F4F6FB] hover:bg-slate-200/70 border border-[#E2E8F0] text-xs font-semibold text-[#0D113E]"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export CSV</span>
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11px] uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Programme Route</th>
+                    <th className="px-4 py-3 text-right">Volume Sold</th>
+                    <th className="px-4 py-3 text-right">Gross Revenue</th>
+                    <th className="px-4 py-3 text-right">Avg. Price</th>
+                    <th className="px-4 py-3 text-right">Cost / Head*</th>
+                    <th className="px-4 py-3 text-right">Net Profit / Head</th>
+                    <th className="px-4 py-3 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {unitEconRows.map((row) => {
+                    const isHealthy = row.marginPct >= 25;
+                    const isWatch = row.marginPct >= 10 && row.marginPct < 25;
+                    return (
+                      <tr key={row.programmeId} className="hover:bg-[#F8FAFC]">
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-[#0D113E]">{row.programmeName}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {row.country} | {row.serviceType.toUpperCase()}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono-code font-semibold text-[#0D113E]">
+                          {row.volumeSold} {row.animalType === 'Cow' ? 'Shares' : 'Heads'}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono-code font-semibold text-[#0D113E]">
+                          {formatCurrency(row.grossRevenue, currency)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono-code text-slate-600">
+                          {formatCurrency(row.avgPrice, currency)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono-code text-slate-700">
+                          {formatCurrency(row.costPerHead, currency)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono-code font-bold text-[#0D113E]">
+                          {formatCurrency(row.netProfitPerHead, currency)}{' '}
+                          <span className="text-[11px] text-slate-500">({row.marginPct}%)</span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                              isHealthy
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : isWatch
+                                ? 'bg-amber-50 text-amber-800'
+                                : 'bg-rose-50 text-rose-700'
+                            }`}
+                          >
+                            {isHealthy ? 'Winning Route' : isWatch ? 'Monitor Margin' : 'Low Margin'}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== TAB 4: CUSTOMER GROWTH, NET NEW CAC & LTV ==================== */}
+        {tab === 'growth_ltv' && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-heading font-bold text-base text-[#0D113E]">
+                  Customer Growth Intelligence (Net New CAC &amp; LTV)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Matched automatically via normalized WhatsApp number (email fallback) + synced Marketing Spend ({formatCurrency(growth.marketingSpend, currency)}).
+                </p>
+              </div>
+              <div className="inline-flex items-center rounded-xl bg-white border border-[#E2E8F0] p-0.5 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setLtvDisplayMode('gross_profit')}
+                  className={`px-3 py-1.5 rounded-lg ${
+                    ltvDisplayMode === 'gross_profit'
+                      ? 'bg-[#0D113E] text-[#F5C518]'
+                      : 'text-slate-500 hover:text-[#0D113E]'
+                  }`}
+                >
+                  Gross Profit LTV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLtvDisplayMode('revenue')}
+                  className={`px-3 py-1.5 rounded-lg ${
+                    ltvDisplayMode === 'revenue'
+                      ? 'bg-[#0D113E] text-[#F5C518]'
+                      : 'text-slate-500 hover:text-[#0D113E]'
+                  }`}
+                >
+                  Revenue LTV
+                </button>
+              </div>
+            </div>
+
+            {/* 4 Core Growth Metric Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Blended CAC
+                </div>
+                <div className="font-heading font-extrabold text-2xl text-[#0D113E] mt-2">
+                  {formatCurrency(growth.blendedCac, currency)}
+                </div>
+                <div className="text-xs text-slate-500 mt-1">
+                  Spend / {growth.totalPayingCustomers} paying customers
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Net New CAC
+                </div>
+                <div className="font-heading font-extrabold text-2xl text-[#0D113E] mt-2">
+                  {formatCurrency(growth.netNewCac, currency)}
+                </div>
+                <div className="text-xs text-slate-500 mt-1">
+                  True cost to acquire 1 brand-new donor
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  {ltvDisplayMode === 'gross_profit' ? 'Gross Profit LTV' : 'Revenue LTV'}
+                </div>
+                <div className="font-heading font-extrabold text-2xl text-[#0D113E] mt-2">
+                  {formatCurrency(
+                    ltvDisplayMode === 'gross_profit' ? growth.grossProfitLtv : growth.revenueLtv,
+                    currency
+                  )}
+                </div>
+                <div className="text-xs text-slate-500 mt-1">
+                  Avg {growth.avgRepeatOrders}x orders | Repeat Rate {growth.repeatPurchaseRatePct}%
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    LTV : CAC Ratio
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                      growth.healthStatus === 'healthy'
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : growth.healthStatus === 'monitor'
+                        ? 'bg-amber-50 text-amber-800'
+                        : 'bg-rose-100 text-rose-900'
+                    }`}
+                  >
+                    {growth.healthStatus === 'healthy'
+                      ? 'Healthy (3x+)'
+                      : growth.healthStatus === 'monitor'
+                      ? 'Monitor (1.5x-2.9x)'
+                      : 'Alert (<1.5x)'}
+                  </span>
+                </div>
+                <div className="font-heading font-extrabold text-2xl text-[#0D113E] mt-2">
+                  {growth.ltvCacRatio}x
+                </div>
+                <div className="text-xs text-slate-500 mt-1">
+                  Gross Profit LTV divided by Net New CAC
+                </div>
+              </div>
+            </div>
+
+            {/* Acquisition Cohort Comparison Table */}
+            <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-heading font-bold text-sm text-[#0D113E]">
+                    Acquisition Cohort LTV Comparison
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Compare 12-month donor value by first-touch programme (e.g. Qurban vs Aqiqah vs Infaq drives)
+                  </p>
+                </div>
+                <select
+                  value={cohortFilter}
+                  onChange={(e) => setCohortFilter(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#0D113E]"
+                >
+                  <option value="all">All Acquisition Cohorts</option>
+                  {growth.cohorts.map((c) => (
+                    <option key={c.programmeId} value={c.programmeId}>
+                      {c.programmeName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11px] uppercase tracking-wider text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3">First-Touch Programme Cohort</th>
+                      <th className="px-4 py-3 text-right">Unique Donors</th>
+                      <th className="px-4 py-3 text-right">Repeat Donors</th>
+                      <th className="px-4 py-3 text-right">Repeat Rate</th>
+                      <th className="px-4 py-3 text-right">Avg Revenue LTV</th>
+                      <th className="px-4 py-3 text-right">Avg Gross Profit LTV</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredCohorts.map((c) => (
+                      <tr key={c.programmeId} className="hover:bg-[#F8FAFC]">
+                        <td className="px-4 py-3 font-semibold text-[#0D113E]">{c.programmeName}</td>
+                        <td className="px-4 py-3 text-right font-mono-code">{c.customersAcquired}</td>
+                        <td className="px-4 py-3 text-right font-mono-code">{c.repeatCustomers}</td>
+                        <td className="px-4 py-3 text-right font-mono-code">{c.repeatRatePct}%</td>
+                        <td className="px-4 py-3 text-right font-mono-code">
+                          {formatCurrency(c.avgRevenueLtv, currency)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono-code font-bold text-emerald-700">
+                          {formatCurrency(c.avgGrossProfitLtv, currency)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] flex items-start gap-2.5 text-xs text-slate-600">
+                <TrendingUp className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
+                <span>
+                  <strong>Multi-Order LTV Insight:</strong> Agencies that re-engage Qurban donors post-Raya via automated WhatsApp nudges into year-round Aqiqah and S$40 grocery/infaq drives routinely lift LTV:CAC from 1.8x to 5x+.
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ==================== ADD / EDIT EXPENSE MODAL ==================== */}
+      {expenseModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0D113E]/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-lg overflow-hidden">
+            <div className="px-5 py-4 bg-[#0D113E] text-white flex items-center justify-between">
+              <h3 className="font-heading font-bold text-sm">
+                {editingExpenseId ? 'Edit Expense Entry' : 'Log Expense / Supplier Cost'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setExpenseModalOpen(false)}
+                className="p-1 rounded-lg hover:bg-white/15"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveExpense} className="p-5 space-y-3.5 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={formDate}
+                    onChange={(e) => setFormDate(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Cost Bucket</label>
+                  <select
+                    value={formCategory}
+                    onChange={(e) => setFormCategory(e.target.value as ExpenseCategory)}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]"
+                  >
+                    {(Object.keys(EXPENSE_CATEGORY_META) as ExpenseCategory[]).map((cat) => (
+                      <option key={cat} value={cat}>
+                        {EXPENSE_CATEGORY_META[cat].label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Programme / Cost Centre
+                </label>
+                <select
+                  value={formProgrammeId}
+                  onChange={(e) => setFormProgrammeId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]"
+                >
+                  <option value="">Shared / General Business Overhead</option>
+                  {tenantProgrammes.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.country})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Description</label>
+                <input
+                  type="text"
+                  required
+                  value={formDescription}
+                  onChange={(e) => setFormDescription(e.target.value)}
+                  placeholder="e.g. Meta Ads (May 2027 Qurban Wave 1)"
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Vendor / Payee</label>
+                  <input
+                    type="text"
+                    required
+                    value={formVendor}
+                    onChange={(e) => setFormVendor(e.target.value)}
+                    placeholder="e.g. Perth Halal Exports"
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Amount ({currency})
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    required
+                    value={formAmount}
+                    onChange={(e) => setFormAmount(e.target.value)}
+                    placeholder="450.00"
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] font-mono-code"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    FX Currency (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={formFxCurrency}
+                    onChange={(e) => setFormFxCurrency(e.target.value.toUpperCase())}
+                    placeholder="AUD / IDR / USD"
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    FX Rate (Optional)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.0001"
+                    value={formFxRate}
+                    onChange={(e) => setFormFxRate(e.target.value)}
+                    placeholder="1.14"
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] font-mono-code"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Payment Status</label>
+                  <select
+                    value={formStatus}
+                    onChange={(e) => setFormStatus(e.target.value as 'paid' | 'pending_payable')}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]"
+                  >
+                    <option value="paid">Paid</option>
+                    <option value="pending_payable">Pending Payable</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Receipt Upload (PDF / Image for Year-End Audits)
+                </label>
+                <input
+                  type="file"
+                  accept="image/*,.pdf"
+                  onChange={handleReceiptFile}
+                  className="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-[#F4F6FB] file:text-[#0D113E] file:font-semibold"
+                />
+                {formReceiptName && (
+                  <div className="text-[11px] text-emerald-700 mt-1 flex items-center gap-1">
+                    <AlertTriangle className="w-3 h-3 hidden" />
+                    <Paperclip className="w-3 h-3" />
+                    <span>Attached: {formReceiptName}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+                <button
+                  type="button"
+                  onClick={() => setExpenseModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-[#E2E8F0] text-slate-600 font-semibold hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] font-bold"
+                >
+                  {editingExpenseId ? 'Save Changes' : 'Save Expense Entry'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </AdminLayout>
+  );
+};

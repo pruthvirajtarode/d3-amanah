@@ -6,9 +6,13 @@ import path from 'node:path';
 import { SEED_STATE } from '../data/seedData';
 import {
   buildInstallmentSchedule,
+  calculateCustomerGrowthMetrics,
+  calculateLivePnL,
   calculateOrderTotal,
+  calculateProgrammeUnitEconomics,
   detectParticipantConflict,
   enforceQuotaAndAllocateShare,
+  getEffectiveTenantMrr,
   needsSingaporeAddress,
   processInboundWebhook,
 } from '../lib/domainEngine';
@@ -372,5 +376,38 @@ describe('D3 Amanah Automated Quality, Security & Domain Suite', () => {
     expect(screen.getByTestId('tier').textContent).toBe('Starter');
     expect(screen.getByTestId('mrr').textContent).toBe('149');
     expect(screen.getByTestId('webhooks').textContent).toBe('false');
+  });
+
+  it('12. Computes Live P&L (Cash vs Accrued), Unit Economics, Net New CAC/LTV, and Super Admin Account Discounts', () => {
+    const sgOrders = SEED_STATE.orders.filter((o) => o.tenant_id === 'tenant-sg-001');
+    const sgProgrammes = SEED_STATE.programmes.filter((p) => p.tenant_id === 'tenant-sg-001');
+    const sgExpenses = (SEED_STATE.expenses || []).filter((e) => e.tenant_id === 'tenant-sg-001');
+
+    const cashPnL = calculateLivePnL(sgOrders, sgExpenses, sgProgrammes, 'cash');
+    const accruedPnL = calculateLivePnL(sgOrders, sgExpenses, sgProgrammes, 'accrued');
+
+    expect(accruedPnL.pendingPayables).toBeGreaterThan(0);
+    expect(accruedPnL.totalCogs).toBeGreaterThan(cashPnL.totalCogs);
+    expect(accruedPnL.grossProfit).toBe(accruedPnL.grossRevenue - accruedPnL.totalCogs);
+    expect(accruedPnL.netProfit).toBe(accruedPnL.grossProfit - accruedPnL.totalOpex);
+
+    const unitRows = calculateProgrammeUnitEconomics(sgOrders, sgExpenses, sgProgrammes, 'accrued');
+    expect(unitRows.length).toBe(sgProgrammes.length);
+
+    const growth = calculateCustomerGrowthMetrics(
+      sgOrders,
+      sgExpenses,
+      sgProgrammes,
+      accruedPnL.grossMarginPct
+    );
+    expect(growth.marketingSpend).toBeGreaterThan(0);
+    expect(growth.blendedCac).toBeGreaterThan(0);
+    expect(growth.netNewCac).toBeGreaterThan(0);
+    expect(growth.ltvCacRatio).toBeGreaterThan(0);
+
+    const discounted = getEffectiveTenantMrr({ monthly_fee_sgd: 349, monthly_discount_pct: 20 });
+    expect(discounted.listMrr).toBe(349);
+    expect(discounted.discountAmount).toBe(70);
+    expect(discounted.netMrr).toBe(279);
   });
 });

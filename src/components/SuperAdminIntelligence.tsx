@@ -37,7 +37,14 @@ import {
 } from 'recharts';
 import { jsPDF } from 'jspdf';
 import { useAmanah } from '../context/AmanahContext';
-import { calculateCommunityCharityStock, formatCurrency } from '../lib/domainEngine';
+import { SEED_STATE } from '../data/seedData';
+import {
+  calculateCommunityCharityStock,
+  calculateCustomerGrowthMetrics,
+  calculateLivePnL,
+  formatCurrency,
+  getEffectiveTenantMrr,
+} from '../lib/domainEngine';
 import type { Programme, RoadmapItem, Tenant } from '../types/amanah';
 
 interface SgDistrictPoint {
@@ -401,6 +408,25 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
       { name: 'Palestine Aid Pack', value: aidPct, color: '#E93A7D' },
     ];
   }, [programmes]);
+
+  // Platform-Wide Anonymized P&L, Net New CAC, LTV & Account Discount Intelligence
+  const platformFinancialIntel = useMemo(() => {
+    const allExpenses =
+      state.expenses && state.expenses.length > 0 ? state.expenses : SEED_STATE.expenses || [];
+    const pnl = calculateLivePnL(state.orders, allExpenses, programmes, 'accrued');
+    const growth = calculateCustomerGrowthMetrics(
+      state.orders,
+      allExpenses,
+      programmes,
+      pnl.grossMarginPct
+    );
+    const activeTenants = tenants.filter((t) => t.is_active);
+    const listMrrTotal = activeTenants.reduce((s, t) => s + getEffectiveTenantMrr(t).listMrr, 0);
+    const netMrrTotal = activeTenants.reduce((s, t) => s + getEffectiveTenantMrr(t).netMrr, 0);
+    const totalDiscountGiven = listMrrTotal - netMrrTotal;
+    const discountedCount = activeTenants.filter((t) => (t.monthly_discount_pct || 0) > 0).length;
+    return { pnl, growth, listMrrTotal, netMrrTotal, totalDiscountGiven, discountedCount };
+  }, [state.orders, state.expenses, programmes, tenants]);
   const [mapStyle, setMapStyle] = useState<'subzones' | 'heatmap'>('subzones');
   const [mapZoom, setMapZoom] = useState<number>(1);
   const [mapPan, setMapPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -1323,6 +1349,99 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
                 </div>
               );
             })}
+          </div>
+        </div>
+      </div>
+
+      {/* Row 3: Anonymized Platform-Wide P&L, Net New CAC, LTV & Account Discount Intelligence */}
+      <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-heading font-bold text-sm text-[#0D113E]">
+              Platform-Wide P&amp;L, Net New CAC &amp; LTV Benchmarks (Anonymized SG Telemetry)
+            </h3>
+            <p className="text-xs text-slate-500">
+              Aggregated profitability, donor acquisition efficiency, and D3 Super Admin discount impact across all active agencies
+            </p>
+          </div>
+          <span
+            className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+              platformFinancialIntel.growth.healthStatus === 'healthy'
+                ? 'bg-emerald-50 text-emerald-700'
+                : platformFinancialIntel.growth.healthStatus === 'monitor'
+                ? 'bg-amber-50 text-amber-800'
+                : 'bg-rose-50 text-rose-700'
+            }`}
+          >
+            Market LTV:CAC {platformFinancialIntel.growth.ltvCacRatio}x
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
+          <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              Aggregated Gross Margin
+            </div>
+            <div className="font-heading font-extrabold text-xl text-[#0D113E] mt-1">
+              {platformFinancialIntel.pnl.grossMarginPct}%
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              Gross Profit: {formatCurrency(platformFinancialIntel.pnl.grossProfit, 'SGD')}
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              Aggregated Net Margin
+            </div>
+            <div
+              className={`font-heading font-extrabold text-xl mt-1 ${
+                platformFinancialIntel.pnl.netProfit >= 0 ? 'text-emerald-600' : 'text-rose-600'
+              }`}
+            >
+              {platformFinancialIntel.pnl.netMarginPct}%
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              Net EBITDA: {formatCurrency(platformFinancialIntel.pnl.netProfit, 'SGD')}
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              Market Net New CAC
+            </div>
+            <div className="font-heading font-extrabold text-xl text-[#0D113E] mt-1">
+              {formatCurrency(platformFinancialIntel.growth.netNewCac, 'SGD')}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              Blended CAC: {formatCurrency(platformFinancialIntel.growth.blendedCac, 'SGD')}
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              Market Gross Profit LTV
+            </div>
+            <div className="font-heading font-extrabold text-xl text-[#0D113E] mt-1">
+              {formatCurrency(platformFinancialIntel.growth.grossProfitLtv, 'SGD')}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              Repeat Rate: {platformFinancialIntel.growth.repeatPurchaseRatePct}%
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-[#0D113E] text-white">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#F5C518]">
+              D3 Net MRR (After Discounts)
+            </div>
+            <div className="font-heading font-extrabold text-xl mt-1">
+              S${platformFinancialIntel.netMrrTotal.toLocaleString()}/mo
+            </div>
+            <div className="text-[11px] text-white/70 mt-0.5">
+              {platformFinancialIntel.discountedCount > 0
+                ? `-S$${platformFinancialIntel.totalDiscountGiven}/mo across ${platformFinancialIntel.discountedCount} acct`
+                : `List MRR: S$${platformFinancialIntel.listMrrTotal.toLocaleString()}/mo`}
+            </div>
           </div>
         </div>
       </div>

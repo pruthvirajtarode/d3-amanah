@@ -18,6 +18,7 @@ import { IntegrationsPage } from './pages/IntegrationsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { AudienceIntelligencePage } from './pages/AudienceIntelligencePage';
 import { SupportAddonsPage } from './pages/SupportAddonsPage';
+import { OperationsFinancePage } from './pages/OperationsFinancePage';
 
 export const AppRoutes: React.FC = () => {
   return (
@@ -67,6 +68,14 @@ export const AppRoutes: React.FC = () => {
         element={
           <RoleGuard allowedRoles={['d3_super_admin', 'agency_admin', 'finance_staff']}>
             <PaymentsPage />
+          </RoleGuard>
+        }
+      />
+      <Route
+        path="/admin/finance"
+        element={
+          <RoleGuard allowedRoles={['d3_super_admin', 'agency_admin', 'finance_staff']}>
+            <OperationsFinancePage />
           </RoleGuard>
         }
       />

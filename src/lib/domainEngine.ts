@@ -3,12 +3,15 @@ import type {
   DeliveryPortion,
   DeliveryZone,
   ExceptionRecord,
+  ExpenseCategory,
+  ExpenseEntry,
   InstallmentItem,
   InstallmentPlan,
   Order,
   PlanTier,
   Programme,
   SharePool,
+  Tenant,
   TenantFeatures,
 } from '../types/amanah';
 import { verifyWebhookSignature } from './security';
@@ -57,6 +60,7 @@ export const TIER_FEATURE_PRESETS: Record<PlanTier, TenantFeatures> = {
     hmac_webhooks: false,
     whatsapp_automation: true,
     custom_domain_whitelabel: false,
+    operations_finance_pl: false,
   },
   Growth: {
     public_storefront: true,
@@ -68,6 +72,7 @@ export const TIER_FEATURE_PRESETS: Record<PlanTier, TenantFeatures> = {
     hmac_webhooks: false,
     whatsapp_automation: true,
     custom_domain_whitelabel: true,
+    operations_finance_pl: true,
   },
   Enterprise: {
     public_storefront: true,
@@ -79,6 +84,7 @@ export const TIER_FEATURE_PRESETS: Record<PlanTier, TenantFeatures> = {
     hmac_webhooks: true,
     whatsapp_automation: true,
     custom_domain_whitelabel: true,
+    operations_finance_pl: true,
   },
 };
 
@@ -145,6 +151,16 @@ export const SAAS_FEATURE_CATALOG: {
     label: 'Custom Domain & Full White-Label',
     description: 'Run portal & storefront on client custom domain (e.g. qurban.agency.sg)',
     minTier: 'Growth',
+  },
+  {
+    key: 'operations_finance_pl',
+    label: 'Live P&L, Costing Ledger & CAC/LTV',
+    description: 'Owner/Admin P&L (Cash vs Accrued), 5-bucket expenses, unit economics & Net New CAC/LTV',
+    minTier: 'Growth',
+    tierNote: {
+      Growth: 'Live P&L + Basic CAC/LTV',
+      Enterprise: 'Full Multi-Currency FX + Cohorts + Accountant Export',
+    },
   },
   {
     key: 'hmac_webhooks',
@@ -683,5 +699,395 @@ export function calculateCommunityCharityStock(
     wholeCarcassEquivalent: Number((totalOneThirdPortions / 3).toFixed(2)),
     contributingOrders,
     byProgramme: Array.from(map.values()).sort((a, b) => b.oneThirdPortions - a.oneThirdPortions),
+  };
+}
+
+// ============================================================================
+// OPERATIONS & FINANCE ENGINE: LIVE P&L, UNIT ECONOMICS, CAC/LTV & DISCOUNTS
+// ============================================================================
+
+export const EXPENSE_CATEGORY_META: Record<
+  ExpenseCategory,
+  { label: string; shortLabel: string; examples: string; color: string; isCogs: boolean }
+> = {
+  cogs: {
+    label: 'COGS (Direct Fulfilment)',
+    shortLabel: 'Direct COGS',
+    examples: 'Livestock purchase, slaughter fees, abattoir charges, cold-chain air freight, halal cert',
+    color: '#0D113E',
+    isCogs: true,
+  },
+  marketing: {
+    label: 'Marketing & Acquisition',
+    shortLabel: 'Marketing',
+    examples: 'Meta/TikTok/Google ads, influencer or ustaz sponsorships, printed flyers, booth rentals',
+    color: '#E93A7D',
+    isCogs: false,
+  },
+  manpower: {
+    label: 'Manpower & Admin',
+    shortLabel: 'Manpower',
+    examples: 'Part-time packers, customer service staff, overseas ground reps, volunteer allowances',
+    color: '#2563EB',
+    isCogs: false,
+  },
+  logistics: {
+    label: 'Logistics & Delivery',
+    shortLabel: 'Logistics',
+    examples: 'Chilled delivery vans, Lalamove/3PL riders, cooler boxes, ice packs, packaging',
+    color: '#F59E0B',
+    isCogs: false,
+  },
+  fixed_overhead: {
+    label: 'Fixed / Tech Overhead',
+    shortLabel: 'Fixed / Tech',
+    examples: 'D3 Amanah subscription, payment gateway fees, WhatsApp API credits, storage rental',
+    color: '#10B981',
+    isCogs: false,
+  },
+};
+
+export function getEffectiveTenantMrr(tenant: Pick<Tenant, 'monthly_fee_sgd' | 'monthly_discount_pct'>): {
+  listMrr: number;
+  discountPct: number;
+  discountAmount: number;
+  netMrr: number;
+} {
+  const listMrr = Math.max(0, Number(tenant.monthly_fee_sgd || 0));
+  const discountPct = Math.min(100, Math.max(0, Number(tenant.monthly_discount_pct || 0)));
+  const discountAmount = Math.round((listMrr * discountPct) / 100);
+  const netMrr = Math.max(0, listMrr - discountAmount);
+  return { listMrr, discountPct, discountAmount, netMrr };
+}
+
+export interface LivePnLSummary {
+  mode: 'cash' | 'accrued';
+  grossRevenue: number;
+  manualCogs: number;
+  autoDefaultCogs: number;
+  totalCogs: number;
+  grossProfit: number;
+  grossMarginPct: number;
+  opexByCategory: {
+    marketing: number;
+    manpower: number;
+    logistics: number;
+    fixed_overhead: number;
+  };
+  totalOpex: number;
+  netProfit: number;
+  netMarginPct: number;
+  pendingPayables: number;
+  paidExpensesTotal: number;
+}
+
+export function calculateLivePnL(
+  orders: Order[],
+  expenses: ExpenseEntry[],
+  programmes: Programme[],
+  mode: 'cash' | 'accrued'
+): LivePnLSummary {
+  const validOrders = orders.filter((o) => o.status !== 'cancelled' && o.status !== 'refunded');
+  const grossRevenue = validOrders.reduce(
+    (sum, o) => sum + (mode === 'cash' ? o.amount_paid : o.total_amount),
+    0
+  );
+
+  const paidExpensesTotal = expenses
+    .filter((e) => e.payment_status === 'paid')
+    .reduce((sum, e) => sum + e.amount, 0);
+  const pendingPayables = expenses
+    .filter((e) => e.payment_status === 'pending_payable')
+    .reduce((sum, e) => sum + e.amount, 0);
+
+  const activeExpenses =
+    mode === 'cash' ? expenses.filter((e) => e.payment_status === 'paid') : expenses;
+
+  const manualCogs = activeExpenses
+    .filter((e) => e.category === 'cogs')
+    .reduce((sum, e) => sum + e.amount, 0);
+
+  // Auto-calculate default COGS only for programmes that have default_cogs_per_head AND no manual COGS logged
+  const programmesWithManualCogs = new Set(
+    expenses.filter((e) => e.category === 'cogs' && e.programme_id).map((e) => e.programme_id!)
+  );
+  let autoDefaultCogs = 0;
+  for (const ord of validOrders) {
+    if (programmesWithManualCogs.has(ord.programme_id)) continue;
+    const prog = programmes.find((p) => p.id === ord.programme_id);
+    if (prog?.default_cogs_per_head && prog.default_cogs_per_head > 0) {
+      autoDefaultCogs += prog.default_cogs_per_head * Math.max(1, ord.quantity);
+    }
+  }
+
+  const totalCogs = manualCogs + autoDefaultCogs;
+  const grossProfit = grossRevenue - totalCogs;
+  const grossMarginPct = grossRevenue > 0 ? Number(((grossProfit / grossRevenue) * 100).toFixed(1)) : 0;
+
+  const sumCat = (cat: ExpenseCategory) =>
+    activeExpenses.filter((e) => e.category === cat).reduce((s, e) => s + e.amount, 0);
+
+  const opexByCategory = {
+    marketing: sumCat('marketing'),
+    manpower: sumCat('manpower'),
+    logistics: sumCat('logistics'),
+    fixed_overhead: sumCat('fixed_overhead'),
+  };
+  const totalOpex =
+    opexByCategory.marketing +
+    opexByCategory.manpower +
+    opexByCategory.logistics +
+    opexByCategory.fixed_overhead;
+
+  const netProfit = grossProfit - totalOpex;
+  const netMarginPct = grossRevenue > 0 ? Number(((netProfit / grossRevenue) * 100).toFixed(1)) : 0;
+
+  return {
+    mode,
+    grossRevenue,
+    manualCogs,
+    autoDefaultCogs,
+    totalCogs,
+    grossProfit,
+    grossMarginPct,
+    opexByCategory,
+    totalOpex,
+    netProfit,
+    netMarginPct,
+    pendingPayables,
+    paidExpensesTotal,
+  };
+}
+
+export interface ProgrammeUnitEconomicsRow {
+  programmeId: string;
+  programmeName: string;
+  country: string;
+  serviceType: string;
+  animalType: string;
+  volumeSold: number;
+  grossRevenue: number;
+  avgPrice: number;
+  directCogs: number;
+  allocatedDelivery: number;
+  allocatedMarketing: number;
+  totalCost: number;
+  costPerHead: number;
+  netProfitPerHead: number;
+  netProfitTotal: number;
+  marginPct: number;
+}
+
+export function calculateProgrammeUnitEconomics(
+  orders: Order[],
+  expenses: ExpenseEntry[],
+  programmes: Programme[],
+  mode: 'cash' | 'accrued'
+): ProgrammeUnitEconomicsRow[] {
+  const validOrders = orders.filter((o) => o.status !== 'cancelled' && o.status !== 'refunded');
+  const activeExpenses =
+    mode === 'cash' ? expenses.filter((e) => e.payment_status === 'paid') : expenses;
+
+  const totalOrderVolume = validOrders.reduce((s, o) => s + Math.max(1, o.quantity), 0);
+  const sharedMarketing = activeExpenses
+    .filter((e) => e.category === 'marketing' && !e.programme_id)
+    .reduce((s, e) => s + e.amount, 0);
+  const sharedLogistics = activeExpenses
+    .filter((e) => e.category === 'logistics' && !e.programme_id)
+    .reduce((s, e) => s + e.amount, 0);
+
+  return programmes.map((prog) => {
+    const pOrders = validOrders.filter((o) => o.programme_id === prog.id);
+    const volumeSold = pOrders.reduce((s, o) => s + Math.max(1, o.quantity), 0);
+    const grossRevenue = pOrders.reduce(
+      (s, o) => s + (mode === 'cash' ? o.amount_paid : o.total_amount),
+      0
+    );
+    const avgPrice = volumeSold > 0 ? grossRevenue / volumeSold : prog.unit_price;
+
+    const manualCogs = activeExpenses
+      .filter((e) => e.category === 'cogs' && e.programme_id === prog.id)
+      .reduce((s, e) => s + e.amount, 0);
+    const directCogs =
+      manualCogs > 0
+        ? manualCogs
+        : (prog.default_cogs_per_head || Math.round(prog.unit_price * 0.62)) * volumeSold;
+
+    const shareRatio = totalOrderVolume > 0 ? volumeSold / totalOrderVolume : 0;
+    const directDelivery = activeExpenses
+      .filter((e) => e.category === 'logistics' && e.programme_id === prog.id)
+      .reduce((s, e) => s + e.amount, 0);
+    const allocatedDelivery = directDelivery + sharedLogistics * shareRatio;
+
+    const directMarketing = activeExpenses
+      .filter((e) => e.category === 'marketing' && e.programme_id === prog.id)
+      .reduce((s, e) => s + e.amount, 0);
+    const allocatedMarketing = directMarketing + sharedMarketing * shareRatio;
+
+    const totalCost = directCogs + allocatedDelivery + allocatedMarketing;
+    const costPerHead = volumeSold > 0 ? totalCost / volumeSold : prog.default_cogs_per_head || 0;
+    const netProfitTotal = grossRevenue - totalCost;
+    const netProfitPerHead = volumeSold > 0 ? netProfitTotal / volumeSold : avgPrice - costPerHead;
+    const marginPct = grossRevenue > 0 ? Number(((netProfitTotal / grossRevenue) * 100).toFixed(1)) : 0;
+
+    return {
+      programmeId: prog.id,
+      programmeName: prog.name,
+      country: prog.country,
+      serviceType: prog.service_type,
+      animalType: prog.animal_type,
+      volumeSold,
+      grossRevenue,
+      avgPrice,
+      directCogs,
+      allocatedDelivery,
+      allocatedMarketing,
+      totalCost,
+      costPerHead,
+      netProfitPerHead,
+      netProfitTotal,
+      marginPct,
+    };
+  });
+}
+
+export interface AcquisitionCohortRow {
+  programmeId: string;
+  programmeName: string;
+  customersAcquired: number;
+  repeatCustomers: number;
+  repeatRatePct: number;
+  avgRevenueLtv: number;
+  avgGrossProfitLtv: number;
+}
+
+export interface CustomerGrowthMetrics {
+  marketingSpend: number;
+  totalPayingCustomers: number;
+  firstTimeCustomers: number;
+  returningCustomers: number;
+  repeatPurchaseRatePct: number;
+  avgOrderValue: number;
+  avgRepeatOrders: number;
+  blendedCac: number;
+  netNewCac: number;
+  revenueLtv: number;
+  grossProfitLtv: number;
+  ltvCacRatio: number;
+  healthStatus: 'healthy' | 'monitor' | 'alert';
+  cohorts: AcquisitionCohortRow[];
+}
+
+export function normalizeCustomerKey(phone?: string, email?: string): string {
+  const digits = (phone || '').replace(/\D/g, '');
+  if (digits.length >= 8) return `tel:${digits.slice(-8)}`;
+  return `mail:${(email || 'unknown').trim().toLowerCase()}`;
+}
+
+export function calculateCustomerGrowthMetrics(
+  orders: Order[],
+  expenses: ExpenseEntry[],
+  programmes: Programme[],
+  grossMarginPct: number
+): CustomerGrowthMetrics {
+  const validOrders = orders
+    .filter((o) => o.status !== 'cancelled' && o.status !== 'refunded')
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+
+  const marketingSpend = expenses
+    .filter((e) => e.category === 'marketing')
+    .reduce((s, e) => s + e.amount, 0);
+
+  const byCustomer = new Map<
+    string,
+    { orders: Order[]; totalSpend: number; firstProgrammeId: string }
+  >();
+
+  for (const ord of validOrders) {
+    const key = normalizeCustomerKey(ord.phone, ord.email);
+    const existing = byCustomer.get(key);
+    if (!existing) {
+      byCustomer.set(key, {
+        orders: [ord],
+        totalSpend: ord.total_amount,
+        firstProgrammeId: ord.programme_id,
+      });
+    } else {
+      existing.orders.push(ord);
+      existing.totalSpend += ord.total_amount;
+    }
+  }
+
+  const totalPayingCustomers = byCustomer.size;
+  let returningCustomers = 0;
+  let firstTimeCustomers = 0;
+  byCustomer.forEach((c) => {
+    if (c.orders.length > 1) returningCustomers += 1;
+    else firstTimeCustomers += 1;
+  });
+  // If all customers are first-time in current dataset, denominator for Net New CAC is totalPayingCustomers
+  const netNewDenominator = firstTimeCustomers > 0 ? firstTimeCustomers : totalPayingCustomers;
+
+  const totalRevenue = validOrders.reduce((s, o) => s + o.total_amount, 0);
+  const avgOrderValue = validOrders.length > 0 ? totalRevenue / validOrders.length : 0;
+  const avgRepeatOrders = totalPayingCustomers > 0 ? validOrders.length / totalPayingCustomers : 0;
+  const repeatPurchaseRatePct =
+    totalPayingCustomers > 0
+      ? Number(((returningCustomers / totalPayingCustomers) * 100).toFixed(1))
+      : 0;
+
+  const effectiveMargin = grossMarginPct > 0 ? grossMarginPct / 100 : 0.32;
+  const revenueLtv = avgOrderValue * avgRepeatOrders;
+  const grossProfitLtv = revenueLtv * effectiveMargin;
+
+  const blendedCac = totalPayingCustomers > 0 ? marketingSpend / totalPayingCustomers : 0;
+  const netNewCac = netNewDenominator > 0 ? marketingSpend / netNewDenominator : 0;
+  const ltvCacRatio = netNewCac > 0 ? Number((grossProfitLtv / netNewCac).toFixed(2)) : 0;
+
+  const healthStatus: 'healthy' | 'monitor' | 'alert' =
+    ltvCacRatio >= 3 ? 'healthy' : ltvCacRatio >= 1.5 ? 'monitor' : 'alert';
+
+  // Acquisition cohorts by first-touch programme
+  const cohortMap = new Map<
+    string,
+    { count: number; repeatCount: number; totalRev: number }
+  >();
+  byCustomer.forEach((c) => {
+    const prev = cohortMap.get(c.firstProgrammeId) || { count: 0, repeatCount: 0, totalRev: 0 };
+    prev.count += 1;
+    if (c.orders.length > 1) prev.repeatCount += 1;
+    prev.totalRev += c.totalSpend;
+    cohortMap.set(c.firstProgrammeId, prev);
+  });
+
+  const cohorts: AcquisitionCohortRow[] = Array.from(cohortMap.entries()).map(([progId, data]) => {
+    const prog = programmes.find((p) => p.id === progId);
+    const avgRev = data.count > 0 ? data.totalRev / data.count : 0;
+    return {
+      programmeId: progId,
+      programmeName: prog?.name || progId,
+      customersAcquired: data.count,
+      repeatCustomers: data.repeatCount,
+      repeatRatePct: data.count > 0 ? Number(((data.repeatCount / data.count) * 100).toFixed(1)) : 0,
+      avgRevenueLtv: avgRev,
+      avgGrossProfitLtv: avgRev * effectiveMargin,
+    };
+  });
+
+  return {
+    marketingSpend,
+    totalPayingCustomers,
+    firstTimeCustomers,
+    returningCustomers,
+    repeatPurchaseRatePct,
+    avgOrderValue,
+    avgRepeatOrders: Number(avgRepeatOrders.toFixed(2)),
+    blendedCac,
+    netNewCac,
+    revenueLtv,
+    grossProfitLtv,
+    ltvCacRatio,
+    healthStatus,
+    cohorts: cohorts.sort((a, b) => b.avgGrossProfitLtv - a.avgGrossProfitLtv),
   };
 }

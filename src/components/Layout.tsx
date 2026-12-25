@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   Award,
+  BarChart3,
   Bell,
   Building2,
   Check,
@@ -206,6 +207,12 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
           count: liveCounts.pendingPaynow.length > 0 ? liveCounts.pendingPaynow.length : undefined,
           countTone: 'amber' as const,
         },
+        ...(featureAllowed('operations_finance_pl') &&
+        (session?.role === 'd3_super_admin' ||
+          session?.role === 'agency_admin' ||
+          session?.role === 'finance_staff')
+          ? [{ to: '/admin/finance', label: 'Operations & Finance', icon: BarChart3 }]
+          : []),
       ],
     },
     {

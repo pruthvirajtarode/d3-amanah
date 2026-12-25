@@ -98,6 +98,7 @@ export const EnterpriseCommandPalette: React.FC<EnterpriseCommandPaletteProps> =
       { id: 'nav-quotas', label: 'Quotas & 1/7 Pooling', sublabel: 'Manage programmes & 7-share cattle batches', to: '/admin/quotas', icon: Layers },
       { id: 'nav-orders', label: 'Orders & Participants', sublabel: 'Order ledger, manual bookings & CSV imports', to: '/admin/orders', icon: ShoppingBag },
       { id: 'nav-payments', label: 'Payments Ledger', sublabel: 'PayNow reconciliation & accounting CSV', to: '/admin/payments', icon: CreditCard },
+      { id: 'nav-finance', label: 'Operations & Finance (Live P&L)', sublabel: 'Cash/Accrued P&L, 5-bucket expenses, unit economics & CAC/LTV', to: '/admin/finance', icon: Sparkles },
       { id: 'nav-deliveries', label: 'SG Cold-Chain Dispatch', sublabel: '5-zone Singapore chiller route map & drivers', to: '/admin/deliveries', icon: Truck },
       { id: 'nav-certs', label: 'QR Certificates', sublabel: 'Issue & verify white-label Qurban certificates', to: '/admin/certificates', icon: Award },
       { id: 'nav-integrations', label: 'Webhooks & Sync', sublabel: 'HMAC-SHA256 website sync & WhatsApp templates', to: '/admin/integrations', icon: Webhook },

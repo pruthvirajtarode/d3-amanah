@@ -33,6 +33,7 @@ import type {
   CertificateRecord,
   CrmLead,
   DeliveryPortion,
+  ExpenseEntry,
   DeliveryRecord,
   DeliveryZone,
   HealthStatus,
@@ -137,6 +138,12 @@ interface AmanahContextValue {
   // Programmes & Quotas
   createProgramme: (input: Omit<Programme, 'id' | 'shares_sold'>) => Programme;
   updateProgrammeQuota: (programmeId: string, newQuotaLimit: number) => { ok: boolean; error?: string };
+  updateProgrammeDefaultCogs: (programmeId: string, defaultCogs: number) => void;
+
+  // Operations & Finance (Expenses & Costing Ledger)
+  addExpense: (input: Omit<ExpenseEntry, 'id' | 'created_at'>) => ExpenseEntry;
+  updateExpense: (expenseId: string, patch: Partial<ExpenseEntry>) => void;
+  deleteExpense: (expenseId: string) => void;
 
   // Orders & Payments
   createOrder: (input: CreateOrderInput) => { ok: boolean; error?: string; order?: Order; exceptionRaised?: boolean };
@@ -1690,6 +1697,45 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   };
 
+  const updateProgrammeDefaultCogs = (programmeId: string, defaultCogs: number) => {
+    const clean = Math.max(0, Number(defaultCogs) || 0);
+    setState((prev) => ({
+      ...prev,
+      programmes: prev.programmes.map((p) =>
+        p.id === programmeId ? { ...p, default_cogs_per_head: clean } : p
+      ),
+    }));
+  };
+
+  const addExpense = (input: Omit<ExpenseEntry, 'id' | 'created_at'>): ExpenseEntry => {
+    const entry: ExpenseEntry = {
+      ...input,
+      id: `exp-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      created_at: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      expenses: [entry, ...(prev.expenses || SEED_STATE.expenses || [])],
+    }));
+    return entry;
+  };
+
+  const updateExpense = (expenseId: string, patch: Partial<ExpenseEntry>) => {
+    setState((prev) => ({
+      ...prev,
+      expenses: (prev.expenses || SEED_STATE.expenses || []).map((e) =>
+        e.id === expenseId ? { ...e, ...patch } : e
+      ),
+    }));
+  };
+
+  const deleteExpense = (expenseId: string) => {
+    setState((prev) => ({
+      ...prev,
+      expenses: (prev.expenses || SEED_STATE.expenses || []).filter((e) => e.id !== expenseId),
+    }));
+  };
+
   return (
     <AmanahContext.Provider
       value={{
@@ -1713,6 +1759,10 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         deleteTeamMember,
         createProgramme,
         updateProgrammeQuota,
+        updateProgrammeDefaultCogs,
+        addExpense,
+        updateExpense,
+        deleteExpense,
         createOrder,
         updateOrderStatus,
         updateOrderParticipant,

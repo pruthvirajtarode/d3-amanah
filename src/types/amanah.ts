@@ -45,6 +45,7 @@ export interface TenantFeatures {
   hmac_webhooks: boolean;
   whatsapp_automation: boolean;
   custom_domain_whitelabel: boolean;
+  operations_finance_pl?: boolean;
 }
 
 export interface Tenant {
@@ -73,6 +74,8 @@ export interface Tenant {
   custom_domain: string;
   plan_tier: PlanTier;
   monthly_fee_sgd: number;
+  monthly_discount_pct?: number;
+  discount_note?: string;
   enabled_features: TenantFeatures;
   is_active: boolean;
   created_at: string;
@@ -104,6 +107,7 @@ export interface Programme {
   shares_sold: number;
   unit_price: number;
   upfront_discount_price: number;
+  default_cogs_per_head?: number;
   supports_installments: boolean;
   supports_sg_portion: boolean;
   supports_breeding_weights: boolean;
@@ -391,6 +395,31 @@ export interface SupportTicket {
   created_at: string;
 }
 
+export type ExpenseCategory =
+  | 'cogs'
+  | 'marketing'
+  | 'manpower'
+  | 'logistics'
+  | 'fixed_overhead';
+
+export interface ExpenseEntry {
+  id: string;
+  tenant_id: string;
+  date: string;
+  category: ExpenseCategory;
+  programme_id?: string;
+  description: string;
+  vendor: string;
+  amount: number;
+  currency: Currency;
+  fx_rate?: number;
+  fx_currency?: string;
+  payment_status: 'paid' | 'pending_payable';
+  receipt_name?: string;
+  receipt_url?: string;
+  created_at: string;
+}
+
 export interface AmanahState {
   tenants: Tenant[];
   profiles: Profile[];
@@ -410,4 +439,5 @@ export interface AmanahState {
   memberPasses?: MemberPassProfile[];
   crmLeads?: CrmLead[];
   supportTickets?: SupportTicket[];
+  expenses?: ExpenseEntry[];
 }
