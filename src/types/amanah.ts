@@ -468,6 +468,7 @@ export interface ExpenseEntry {
   fx_currency?: string;
   payment_status: 'paid' | 'pending_payable';
   is_recurring?: boolean;
+  deleted_at?: string;
   receipt_name?: string;
   receipt_url?: string;
   created_at: string;

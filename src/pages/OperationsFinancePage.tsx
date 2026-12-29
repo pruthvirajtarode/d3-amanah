@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDownLeft,
   ArrowRightLeft,
+  ArrowUpRight,
   BarChart3,
   Calculator,
   Calendar,
@@ -17,6 +19,7 @@ import {
   Plus,
   Receipt,
   Repeat,
+  RotateCcw,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -43,6 +46,7 @@ import { SEED_STATE } from '../data/seedData';
 import { useAmanah } from '../context/AmanahContext';
 import {
   EXPENSE_CATEGORY_META,
+  SUPER_ADMIN_EXPENSE_META,
   SUPER_ADMIN_FINANCE_SCOPE,
   calculateCustomerGrowthMetrics,
   calculateLivePnL,
@@ -77,6 +81,8 @@ export const OperationsFinancePage: React.FC = () => {
     addExpense,
     updateExpense,
     deleteExpense,
+    restoreExpense,
+    permanentlyDeleteExpense,
     addCustomCostBucket,
     updateCustomCostBucket,
     deleteCustomCostBucket,
@@ -92,6 +98,7 @@ export const OperationsFinancePage: React.FC = () => {
   const scopeLabel = isSuperAdminGlobal
     ? 'D3 Super Admin (Internal)'
     : `${activeTenant?.brand_name || 'Agency'} (Sub-Account)`;
+  const baseCategoryMeta = isSuperAdminGlobal ? SUPER_ADMIN_EXPENSE_META : EXPENSE_CATEGORY_META;
 
   // Strictly scope custom cost buckets to the active workspace so Super Admin buckets NEVER leak into sub-accounts
   const customBuckets = useMemo(
@@ -99,8 +106,8 @@ export const OperationsFinancePage: React.FC = () => {
     [state.customCostBuckets, scopeTenantId]
   );
   const allBucketMeta = useMemo(
-    () => getAllExpenseCategoryMeta(customBuckets),
-    [customBuckets]
+    () => getAllExpenseCategoryMeta(customBuckets, isSuperAdminGlobal),
+    [customBuckets, isSuperAdminGlobal]
   );
   const allBucketKeys = useMemo(() => Object.keys(allBucketMeta), [allBucketMeta]);
 
@@ -112,6 +119,8 @@ export const OperationsFinancePage: React.FC = () => {
   const [basisMode, setBasisMode] = useState<'cash' | 'accrued'>('accrued');
   const [ltvDisplayMode, setLtvDisplayMode] = useState<'gross_profit' | 'revenue'>('gross_profit');
   const [categoryFilter, setCategoryFilter] = useState<ExpenseCategory | 'all'>('all');
+  const [ledgerTypeFilter, setLedgerTypeFilter] = useState<'all' | 'income' | 'expense'>('all');
+  const [trashModalOpen, setTrashModalOpen] = useState(false);
   const [cohortFilter, setCohortFilter] = useState<string>('all');
   const [datePreset, setDatePreset] = useState<'all' | '7d' | '30d' | '90d' | 'custom'>('all');
   const [customFrom, setCustomFrom] = useState('');
@@ -215,13 +224,62 @@ export const OperationsFinancePage: React.FC = () => {
   );
 
   // Strictly isolated expenses belonging ONLY to the current scope (Super Admin Internal OR active sub-account)
-  const scopedExpensesAllTime = useMemo(() => {
+  const scopedExpensesRaw = useMemo(() => {
     return allExpensesSource.filter((e) => e.tenant_id === scopeTenantId);
   }, [allExpensesSource, scopeTenantId]);
+
+  const scopedExpensesAllTime = useMemo(() => {
+    return scopedExpensesRaw.filter((e) => !e.deleted_at);
+  }, [scopedExpensesRaw]);
+
+  const trashedExpenses = useMemo(() => {
+    return scopedExpensesRaw
+      .filter((e) => Boolean(e.deleted_at))
+      .sort((a, b) => (b.deleted_at || '').localeCompare(a.deleted_at || ''));
+  }, [scopedExpensesRaw]);
 
   const tenantExpenses = useMemo(() => {
     return scopedExpensesAllTime.filter((e) => matchesDateRange(e.date));
   }, [scopedExpensesAllTime, matchesDateRange]);
+
+  // Auto-synced Income rows for the unified Income / Expense Ledger
+  const autoIncomeRows = useMemo(() => {
+    if (isSuperAdminGlobal) {
+      return state.tenants
+        .filter((t) => t.is_active)
+        .map((t) => {
+          const mrr = getEffectiveTenantMrr(t);
+          return {
+            id: `inc-saas-${t.id}`,
+            date: (t.contract_start_date || t.created_at || new Date().toISOString()).slice(0, 10),
+            sourceLabel: 'SaaS Subscription',
+            title: `${t.brand_name} (${t.plan_tier} Plan)`,
+            party:
+              mrr.discountPct > 0
+                ? `${t.country} Agency | ${mrr.discountPct}% discount applied`
+                : `${t.country} Agency | Active SaaS Subscription`,
+            amount: mrr.netMrr,
+            currency: 'SGD' as const,
+            status: 'Active MRR',
+          };
+        });
+    }
+    return tenantOrders
+      .filter((o) => o.status !== 'cancelled' && o.status !== 'refunded')
+      .map((o) => {
+        const prog = tenantProgrammes.find((p) => p.id === o.programme_id);
+        return {
+          id: `inc-ord-${o.id}`,
+          date: (o.created_at || '').slice(0, 10),
+          sourceLabel: 'Order Revenue',
+          title: `${o.order_ref} | ${prog?.name || o.service_type}`,
+          party: `${o.participant_name} (${o.quantity}x)`,
+          amount: basisMode === 'cash' ? o.amount_paid : o.total_amount,
+          currency,
+          status: o.amount_paid >= o.total_amount ? 'Collected' : 'Confirmed',
+        };
+      });
+  }, [isSuperAdminGlobal, state.tenants, tenantOrders, tenantProgrammes, basisMode, currency]);
 
   // Recurring monthly expense templates not yet posted in current YYYY-MM
   const currentYearMonth = useMemo(() => new Date().toISOString().slice(0, 7), []);
@@ -372,20 +430,20 @@ export const OperationsFinancePage: React.FC = () => {
 
   const expensePieData = useMemo(() => {
     const rows = [
-      { name: 'Direct COGS', value: pnl.totalCogs, color: EXPENSE_CATEGORY_META.cogs.color },
-      { name: 'Marketing', value: pnl.opexByCategory.marketing, color: EXPENSE_CATEGORY_META.marketing.color },
-      { name: 'Manpower', value: pnl.opexByCategory.manpower, color: EXPENSE_CATEGORY_META.manpower.color },
-      { name: 'Logistics', value: pnl.opexByCategory.logistics, color: EXPENSE_CATEGORY_META.logistics.color },
-      { name: 'Fixed / Tech', value: pnl.opexByCategory.fixed_overhead, color: EXPENSE_CATEGORY_META.fixed_overhead.color },
+      { name: baseCategoryMeta.cogs.shortLabel, value: pnl.totalCogs, color: baseCategoryMeta.cogs.color },
+      { name: baseCategoryMeta.marketing.shortLabel, value: pnl.opexByCategory.marketing, color: baseCategoryMeta.marketing.color },
+      { name: baseCategoryMeta.manpower.shortLabel, value: pnl.opexByCategory.manpower, color: baseCategoryMeta.manpower.color },
+      { name: baseCategoryMeta.logistics.shortLabel, value: pnl.opexByCategory.logistics, color: baseCategoryMeta.logistics.color },
+      { name: baseCategoryMeta.fixed_overhead.shortLabel, value: pnl.opexByCategory.fixed_overhead, color: baseCategoryMeta.fixed_overhead.color },
     ];
     for (const [bucketId, val] of Object.entries(pnl.customOpexByCategory)) {
       if (val > 0) {
-        const meta = getExpenseCategoryMeta(bucketId, customBuckets);
+        const meta = getExpenseCategoryMeta(bucketId, customBuckets, isSuperAdminGlobal);
         rows.push({ name: meta.shortLabel, value: val, color: meta.color });
       }
     }
     return rows.filter((r) => r.value > 0);
-  }, [pnl, customBuckets]);
+  }, [pnl, customBuckets, baseCategoryMeta, isSuperAdminGlobal]);
 
   const pnlBarData = useMemo(
     () => [
@@ -611,23 +669,23 @@ export const OperationsFinancePage: React.FC = () => {
 
   const handleExportPnLCsv = () => {
     const customOpexRows = Object.entries(pnl.customOpexByCategory).map(([id, val]) => {
-      const meta = getExpenseCategoryMeta(id, customBuckets);
+      const meta = getExpenseCategoryMeta(id, customBuckets, isSuperAdminGlobal);
       return [`Less: ${meta.label}`, basisMode.toUpperCase(), (-val).toFixed(2), 'Custom OpEx bucket'];
     });
     exportToCsv(
       `d3-amanah-pnl-${basisMode}-${new Date().toISOString().slice(0, 10)}.csv`,
       ['Line Item', 'Basis', 'Amount', 'Margin / Notes'],
       [
-        ['Gross Revenue', basisMode.toUpperCase(), pnl.grossRevenue.toFixed(2), `${tenantOrders.length} orders`],
-        ['Less: Direct COGS (Manual + Auto Default)', basisMode.toUpperCase(), (-pnl.totalCogs).toFixed(2), 'Livestock, slaughter, freight'],
+        [isSuperAdminGlobal ? 'Active SaaS MRR (Revenue)' : 'Gross Revenue', basisMode.toUpperCase(), pnl.grossRevenue.toFixed(2), isSuperAdminGlobal ? 'Active agency subscriptions' : `${tenantOrders.length} orders`],
+        [`Less: ${baseCategoryMeta.cogs.label}`, basisMode.toUpperCase(), (-pnl.totalCogs).toFixed(2), baseCategoryMeta.cogs.examples],
         ['Gross Profit', basisMode.toUpperCase(), pnl.grossProfit.toFixed(2), `${pnl.grossMarginPct}% Gross Margin`],
-        ['Less: Marketing & Acquisition', basisMode.toUpperCase(), (-pnl.opexByCategory.marketing).toFixed(2), 'Ads, sponsorships, flyers'],
-        ['Less: Manpower & Admin', basisMode.toUpperCase(), (-pnl.opexByCategory.manpower).toFixed(2), 'Packers, staff, ground reps'],
-        ['Less: Logistics & Delivery', basisMode.toUpperCase(), (-pnl.opexByCategory.logistics).toFixed(2), 'Chilled vans, 3PL riders'],
-        ['Less: Fixed / Tech Overhead', basisMode.toUpperCase(), (-pnl.opexByCategory.fixed_overhead).toFixed(2), 'Platform, gateway, storage'],
+        [`Less: ${baseCategoryMeta.marketing.label}`, basisMode.toUpperCase(), (-pnl.opexByCategory.marketing).toFixed(2), baseCategoryMeta.marketing.examples],
+        [`Less: ${baseCategoryMeta.manpower.label}`, basisMode.toUpperCase(), (-pnl.opexByCategory.manpower).toFixed(2), baseCategoryMeta.manpower.examples],
+        [`Less: ${baseCategoryMeta.logistics.label}`, basisMode.toUpperCase(), (-pnl.opexByCategory.logistics).toFixed(2), baseCategoryMeta.logistics.examples],
+        [`Less: ${baseCategoryMeta.fixed_overhead.label}`, basisMode.toUpperCase(), (-pnl.opexByCategory.fixed_overhead).toFixed(2), baseCategoryMeta.fixed_overhead.examples],
         ...customOpexRows,
         ['Net Profit', basisMode.toUpperCase(), pnl.netProfit.toFixed(2), `${pnl.netMarginPct}% Net Margin`],
-        ['Pending Supplier Payables', 'MEMO', pnl.pendingPayables.toFixed(2), 'Owed to overseas farms / vendors'],
+        ['Pending Payables', 'MEMO', pnl.pendingPayables.toFixed(2), 'Unpaid bills / invoices'],
       ]
     );
   };
@@ -652,20 +710,20 @@ export const OperationsFinancePage: React.FC = () => {
     const customPdfLines: Array<[string, string, boolean]> = Object.entries(pnl.customOpexByCategory)
       .filter(([, val]) => val > 0)
       .map(([id, val]) => {
-        const meta = getExpenseCategoryMeta(id, customBuckets);
+        const meta = getExpenseCategoryMeta(id, customBuckets, isSuperAdminGlobal);
         return [`Less: ${meta.label}`, `(${formatCurrency(val, currency)})`, false];
       });
     const lines: Array<[string, string, boolean]> = [
-      ['Gross Revenue (Confirmed Orders)', formatCurrency(pnl.grossRevenue, currency), true],
-      ['Less: Direct COGS (Livestock, Slaughter, Freight)', `(${formatCurrency(pnl.totalCogs, currency)})`, false],
+      [isSuperAdminGlobal ? 'Active SaaS MRR (All Agencies)' : 'Gross Revenue (Confirmed Orders)', formatCurrency(pnl.grossRevenue, currency), true],
+      [`Less: ${baseCategoryMeta.cogs.label}`, `(${formatCurrency(pnl.totalCogs, currency)})`, false],
       [`Gross Profit (${pnl.grossMarginPct}% Gross Margin)`, formatCurrency(pnl.grossProfit, currency), true],
-      ['Less: Marketing & Acquisition Spend', `(${formatCurrency(pnl.opexByCategory.marketing, currency)})`, false],
-      ['Less: Manpower & Admin', `(${formatCurrency(pnl.opexByCategory.manpower, currency)})`, false],
-      ['Less: Logistics & Cold-Chain Delivery', `(${formatCurrency(pnl.opexByCategory.logistics, currency)})`, false],
-      ['Less: Fixed / Tech Overhead', `(${formatCurrency(pnl.opexByCategory.fixed_overhead, currency)})`, false],
+      [`Less: ${baseCategoryMeta.marketing.label}`, `(${formatCurrency(pnl.opexByCategory.marketing, currency)})`, false],
+      [`Less: ${baseCategoryMeta.manpower.label}`, `(${formatCurrency(pnl.opexByCategory.manpower, currency)})`, false],
+      [`Less: ${baseCategoryMeta.logistics.label}`, `(${formatCurrency(pnl.opexByCategory.logistics, currency)})`, false],
+      [`Less: ${baseCategoryMeta.fixed_overhead.label}`, `(${formatCurrency(pnl.opexByCategory.fixed_overhead, currency)})`, false],
       ...customPdfLines,
       [`Net Profit (${pnl.netMarginPct}% Net Margin)`, formatCurrency(pnl.netProfit, currency), true],
-      ['Memo: Pending Supplier Payables (Accrued Liability)', formatCurrency(pnl.pendingPayables, currency), false],
+      ['Memo: Pending Payables (Accrued Liability)', formatCurrency(pnl.pendingPayables, currency), false],
     ];
 
     let y = 46;
@@ -728,7 +786,11 @@ export const OperationsFinancePage: React.FC = () => {
   return (
     <AdminLayout
       title="Operations & Finance"
-      subtitle={`Live P&L, ${allBucketKeys.length}-Bucket Costing Ledger, Programme Unit Economics & Net New CAC / LTV`}
+      subtitle={
+        isSuperAdminGlobal
+          ? `Live SaaS P&L, ${allBucketKeys.length}-Bucket Income / Expense Ledger & Plan Breakdown`
+          : `Live P&L, ${allBucketKeys.length}-Bucket Income / Expense Ledger, Unit Economics & CAC / LTV`
+      }
     >
       <div className="space-y-6">
         {/* Strict Tenant Scope Banner */}
@@ -766,8 +828,8 @@ export const OperationsFinancePage: React.FC = () => {
           <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-white border border-[#E2E8F0] shadow-card">
             {[
               { id: 'pnl', label: '1. Overview (Live P&L)', icon: BarChart3 },
-              { id: 'expenses', label: '2. Expenses & Costing Ledger', icon: Receipt },
-              { id: 'unit_econ', label: '3. Unit Economics', icon: Calculator },
+              { id: 'expenses', label: '2. Income / Expense Ledger', icon: Receipt },
+              { id: 'unit_econ', label: isSuperAdminGlobal ? '3. SaaS Plan Breakdown' : '3. Unit Economics', icon: Calculator },
               { id: 'growth_ltv', label: '4. Customer Growth & LTV', icon: Users },
             ].map((item) => {
               const Icon = item.icon;
@@ -962,8 +1024,8 @@ export const OperationsFinancePage: React.FC = () => {
                 </div>
                 <div className="text-xs text-slate-500 mt-1.5">
                   {Object.keys(pnl.customOpexByCategory).length > 0
-                    ? 'Marketing, Manpower, Logistics, Fixed & Custom'
-                    : 'Marketing + Manpower + Logistics + Fixed'}
+                    ? `${baseCategoryMeta.marketing.shortLabel}, ${baseCategoryMeta.manpower.shortLabel}, ${baseCategoryMeta.fixed_overhead.shortLabel} & Custom`
+                    : `${baseCategoryMeta.marketing.shortLabel} + ${baseCategoryMeta.manpower.shortLabel} + ${baseCategoryMeta.logistics.shortLabel} + ${baseCategoryMeta.fixed_overhead.shortLabel}`}
                 </div>
               </div>
 
@@ -1019,11 +1081,15 @@ export const OperationsFinancePage: React.FC = () => {
 
                 <div className="divide-y divide-slate-100 text-xs">
                   <div className="py-2.5 flex items-center justify-between font-bold text-[#0D113E]">
-                    <span>Gross Revenue ({basisMode === 'cash' ? 'Paid / Collected' : 'Confirmed Orders'})</span>
+                    <span>
+                      {isSuperAdminGlobal
+                        ? 'Active SaaS MRR (All Agencies)'
+                        : `Gross Revenue (${basisMode === 'cash' ? 'Paid / Collected' : 'Confirmed Orders'})`}
+                    </span>
                     <span className="font-mono-code">{formatCurrency(pnl.grossRevenue, currency)}</span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between text-slate-600 pl-3">
-                    <span>Less: Direct COGS (Livestock, Slaughter, Freight)</span>
+                    <span>Less: {baseCategoryMeta.cogs.label}</span>
                     <span className="font-mono-code text-rose-600">
                       ({formatCurrency(pnl.totalCogs, currency)})
                     </span>
@@ -1033,25 +1099,25 @@ export const OperationsFinancePage: React.FC = () => {
                     <span className="font-mono-code text-blue-700">{formatCurrency(pnl.grossProfit, currency)}</span>
                   </div>
                   <div className="py-2 flex items-center justify-between text-slate-600 pl-3">
-                    <span>Less: Marketing &amp; Acquisition</span>
+                    <span>Less: {baseCategoryMeta.marketing.label}</span>
                     <span className="font-mono-code">({formatCurrency(pnl.opexByCategory.marketing, currency)})</span>
                   </div>
                   <div className="py-2 flex items-center justify-between text-slate-600 pl-3">
-                    <span>Less: Manpower &amp; Admin</span>
+                    <span>Less: {baseCategoryMeta.manpower.label}</span>
                     <span className="font-mono-code">({formatCurrency(pnl.opexByCategory.manpower, currency)})</span>
                   </div>
                   <div className="py-2 flex items-center justify-between text-slate-600 pl-3">
-                    <span>Less: Logistics &amp; Cold-Chain Delivery</span>
+                    <span>Less: {baseCategoryMeta.logistics.label}</span>
                     <span className="font-mono-code">({formatCurrency(pnl.opexByCategory.logistics, currency)})</span>
                   </div>
                   <div className="py-2 flex items-center justify-between text-slate-600 pl-3">
-                    <span>Less: Fixed / Tech Overhead</span>
+                    <span>Less: {baseCategoryMeta.fixed_overhead.label}</span>
                     <span className="font-mono-code">({formatCurrency(pnl.opexByCategory.fixed_overhead, currency)})</span>
                   </div>
                   {Object.entries(pnl.customOpexByCategory)
                     .filter(([, val]) => val > 0)
                     .map(([bucketId, val]) => {
-                      const meta = getExpenseCategoryMeta(bucketId, customBuckets);
+                      const meta = getExpenseCategoryMeta(bucketId, customBuckets, isSuperAdminGlobal);
                       return (
                         <div key={bucketId} className="py-2 flex items-center justify-between text-slate-600 pl-3">
                           <span className="inline-flex items-center gap-1.5">
@@ -1138,11 +1204,83 @@ export const OperationsFinancePage: React.FC = () => {
           </div>
         )}
 
-        {/* ==================== TAB 2: EXPENSES & COSTING LEDGER ==================== */}
+        {/* ==================== TAB 2: INCOME / EXPENSE LEDGER ==================== */}
         {tab === 'expenses' && (
-          <div className="space-y-6">
-            {/* Category Filter Pills + Super Admin Manage Buckets */}
+          <div className="space-y-5">
+            {/* Income / Expense Type Switcher + Trash + Actions */}
             <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center rounded-xl bg-white border border-[#E2E8F0] p-1 text-xs font-semibold shadow-xs">
+                {(
+                  [
+                    { id: 'all', label: `All (${autoIncomeRows.length + tenantExpenses.length})` },
+                    { id: 'income', label: `Income (${autoIncomeRows.length})` },
+                    { id: 'expense', label: `Expenses (${tenantExpenses.length})` },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setLedgerTypeFilter(opt.id)}
+                    className={`px-3 py-1.5 rounded-lg transition-colors ${
+                      ledgerTypeFilter === opt.id
+                        ? opt.id === 'income'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-[#0D113E] text-white'
+                        : 'text-slate-600 hover:text-[#0D113E]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTrashModalOpen(true)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold shadow-xs transition-colors ${
+                    trashedExpenses.length > 0
+                      ? 'bg-rose-50 hover:bg-rose-100 border-rose-200 text-rose-700'
+                      : 'bg-white hover:bg-[#F4F6FB] border-[#CBD5E1] text-slate-600'
+                  }`}
+                  title="View and restore deleted expense entries"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Trash ({trashedExpenses.length})</span>
+                </button>
+
+                {missingRecurringTemplates.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handlePostRecurringBills}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors"
+                    title="Auto-create Pending Payable entries for recurring monthly bills not yet logged this month"
+                  >
+                    <Repeat className="w-3.5 h-3.5" />
+                    <span>
+                      Post Monthly Bills ({missingRecurringTemplates.length})
+                    </span>
+                  </button>
+                )}
+
+                {isSuperAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetBucketForm();
+                      setManageBucketsOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F4F6FB] border border-[#CBD5E1] text-xs font-semibold text-[#0D113E] shadow-xs transition-colors"
+                  >
+                    <FolderPlus className="w-3.5 h-3.5 text-[#0D113E]" />
+                    <span>Manage Cost Buckets</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Category Filter Pills */}
+            {ledgerTypeFilter !== 'income' && (
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -1180,55 +1318,60 @@ export const OperationsFinancePage: React.FC = () => {
                   );
                 })}
               </div>
+            )}
 
-              <div className="flex flex-wrap items-center gap-2">
-                {missingRecurringTemplates.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handlePostRecurringBills}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors"
-                    title="Auto-create Pending Payable entries for recurring monthly bills not yet logged this month"
-                  >
-                    <Repeat className="w-3.5 h-3.5" />
-                    <span>
-                      Post Monthly Bills ({missingRecurringTemplates.length})
-                    </span>
-                  </button>
-                )}
-
-                {isSuperAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      resetBucketForm();
-                      setManageBucketsOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F4F6FB] border border-[#CBD5E1] text-xs font-semibold text-[#0D113E] shadow-xs transition-colors"
-                  >
-                    <FolderPlus className="w-3.5 h-3.5 text-[#0D113E]" />
-                    <span>Manage Cost Buckets</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Expense Ledger Table */}
+            {/* Unified Income / Expense Ledger Table */}
             <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11px] uppercase tracking-wider text-slate-500">
                     <tr>
                       <th className="px-4 py-3">Date</th>
-                      <th className="px-4 py-3">Bucket &amp; Cost Centre</th>
-                      <th className="px-4 py-3">Description &amp; Vendor</th>
+                      <th className="px-4 py-3">Type / Bucket</th>
+                      <th className="px-4 py-3">Description &amp; Counterparty</th>
                       <th className="px-4 py-3 text-right">Amount</th>
                       <th className="px-4 py-3">Status &amp; Receipt</th>
                       <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredExpenses.map((exp) => {
-                      const meta = getExpenseCategoryMeta(exp.category, customBuckets);
+                    {ledgerTypeFilter !== 'expense' &&
+                      autoIncomeRows.map((inc) => (
+                        <tr key={inc.id} className="bg-emerald-50/35 hover:bg-emerald-50/65">
+                          <td className="px-4 py-3 font-mono-code text-slate-600 whitespace-nowrap">
+                            {inc.date}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white">
+                              <ArrowDownLeft className="w-3 h-3" />
+                              <span>Income</span>
+                            </span>
+                            <div className="text-[11px] text-emerald-700 font-medium mt-1">
+                              {inc.sourceLabel}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="font-semibold text-[#0D113E]">{inc.title}</div>
+                            <div className="text-[11px] text-slate-500">{inc.party}</div>
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono-code font-bold text-emerald-700 whitespace-nowrap">
+                            +{formatCurrency(inc.amount, inc.currency)}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>{inc.status}</span>
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-right text-[10px] font-semibold text-slate-400 whitespace-nowrap">
+                            Auto-Synced
+                          </td>
+                        </tr>
+                      ))}
+
+                    {ledgerTypeFilter !== 'income' &&
+                      filteredExpenses.map((exp) => {
+                      const meta = getExpenseCategoryMeta(exp.category, customBuckets, isSuperAdminGlobal);
                       const prog = tenantProgrammes.find((p) => p.id === exp.programme_id);
                       return (
                         <tr key={exp.id} className="hover:bg-[#F8FAFC]">
@@ -1237,13 +1380,18 @@ export const OperationsFinancePage: React.FC = () => {
                           </td>
                           <td className="px-4 py-3">
                             <span
-                              className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold text-white"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-white"
                               style={{ backgroundColor: meta.color }}
                             >
-                              {meta.shortLabel}
+                              <ArrowUpRight className="w-2.5 h-2.5" />
+                              <span>{meta.shortLabel}</span>
                             </span>
                             <div className="text-[11px] text-slate-500 mt-1">
-                              {prog ? prog.name : 'Shared / General Business'}
+                              {prog
+                                ? prog.name
+                                : isSuperAdminGlobal
+                                ? 'D3 Internal Operations'
+                                : 'Shared / General Business'}
                             </div>
                           </td>
                           <td className="px-4 py-3">
@@ -1345,7 +1493,8 @@ export const OperationsFinancePage: React.FC = () => {
               </div>
             </div>
 
-            {/* Auto Default COGS Per Head Quick Config */}
+            {/* Auto Default COGS Per Head Quick Config (Agencies only, hidden in D3 Super Admin SaaS mode) */}
+            {!isSuperAdminGlobal && (
             <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5">
               <h3 className="font-heading font-bold text-sm text-[#0D113E] mb-1">
                 Auto Default COGS / Head Templates (Optional Time-Saver)
@@ -1381,11 +1530,59 @@ export const OperationsFinancePage: React.FC = () => {
                 ))}
               </div>
             </div>
+            )}
           </div>
         )}
 
-        {/* ==================== TAB 3: PROGRAMME UNIT ECONOMICS ==================== */}
-        {tab === 'unit_econ' && (
+        {/* ==================== TAB 3: SAAS PLAN BREAKDOWN / PROGRAMME UNIT ECONOMICS ==================== */}
+        {tab === 'unit_econ' && isSuperAdminGlobal && (
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 space-y-4">
+            <div>
+              <h2 className="font-heading font-bold text-base text-[#0D113E]">
+                D3 SaaS Revenue Breakdown by Plan Tier
+              </h2>
+              <p className="text-xs text-slate-500">
+                Active agency subscriptions, applied discounts, and net monthly recurring revenue (MRR) across D3 Amanah.
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11px] uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Plan Tier</th>
+                    <th className="px-4 py-3 text-right">Active Agencies</th>
+                    <th className="px-4 py-3 text-right">List MRR</th>
+                    <th className="px-4 py-3 text-right">Discounts</th>
+                    <th className="px-4 py-3 text-right">Net MRR</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(['Starter', 'Growth', 'Enterprise'] as const).map((tier) => {
+                    const group = state.tenants.filter((t) => t.is_active && t.plan_tier === tier);
+                    const listSum = group.reduce((s, t) => s + getEffectiveTenantMrr(t).listMrr, 0);
+                    const discSum = group.reduce((s, t) => s + getEffectiveTenantMrr(t).discountAmount, 0);
+                    const netSum = group.reduce((s, t) => s + getEffectiveTenantMrr(t).netMrr, 0);
+                    return (
+                      <tr key={tier} className="hover:bg-[#F8FAFC]">
+                        <td className="px-4 py-3 font-bold text-[#0D113E]">{tier}</td>
+                        <td className="px-4 py-3 text-right font-mono-code">{group.length}</td>
+                        <td className="px-4 py-3 text-right font-mono-code">{formatCurrency(listSum, 'SGD')}</td>
+                        <td className="px-4 py-3 text-right font-mono-code text-amber-700">
+                          {discSum > 0 ? `(${formatCurrency(discSum, 'SGD')})` : 'S$0.00'}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono-code font-bold text-emerald-700">
+                          {formatCurrency(netSum, 'SGD')}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {tab === 'unit_econ' && !isSuperAdminGlobal && (
           <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1772,6 +1969,7 @@ export const OperationsFinancePage: React.FC = () => {
                 </div>
               )}
 
+              {!isSuperAdminGlobal && (
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
                   Programme / Cost Centre
@@ -1789,6 +1987,7 @@ export const OperationsFinancePage: React.FC = () => {
                   ))}
                 </select>
               </div>
+              )}
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Description</label>
@@ -2163,8 +2362,8 @@ export const OperationsFinancePage: React.FC = () => {
                   Core Built-In Buckets (Locked)
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {(Object.keys(EXPENSE_CATEGORY_META) as Array<keyof typeof EXPENSE_CATEGORY_META>).map((k) => {
-                    const meta = EXPENSE_CATEGORY_META[k];
+                  {(Object.keys(baseCategoryMeta) as Array<keyof typeof baseCategoryMeta>).map((k) => {
+                    const meta = baseCategoryMeta[k];
                     return (
                       <div
                         key={k}
@@ -2177,7 +2376,7 @@ export const OperationsFinancePage: React.FC = () => {
                         <div className="min-w-0">
                           <div className="font-semibold text-[#0D113E] truncate">{meta.label}</div>
                           <div className="text-[10px] text-slate-400">
-                            {meta.isCogs ? 'Direct COGS' : 'OpEx'}
+                            {meta.isCogs ? 'Direct Cost' : 'OpEx'}
                           </div>
                         </div>
                       </div>
@@ -2185,6 +2384,96 @@ export const OperationsFinancePage: React.FC = () => {
                   })}
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== TRASH & RECOVERY MODAL ==================== */}
+      {trashModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0D113E]/60 backdrop-blur-xs"
+          onClick={() => setTrashModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-2xl max-h-[88vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 px-5 py-4 bg-[#0D113E] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Trash2 className="w-4 h-4 text-[#F5C518]" />
+                <div>
+                  <h3 className="font-heading font-bold text-sm">
+                    Deleted Entries Trash ({trashedExpenses.length})
+                  </h3>
+                  <p className="text-[11px] text-white/70">
+                    Restore any accidentally deleted entry in 1 click, or permanently erase it.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTrashModalOpen(false)}
+                aria-label="Close modal"
+                className="p-1 rounded-lg hover:bg-white/15"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 text-xs">
+              {trashedExpenses.length === 0 ? (
+                <div className="p-8 rounded-xl border border-dashed border-[#CBD5E1] text-center text-slate-500">
+                  Trash is empty. Any deleted expense entries for <strong>{scopeLabel}</strong> will appear here safely for recovery.
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 rounded-xl border border-[#E2E8F0] overflow-hidden">
+                  {trashedExpenses.map((exp) => {
+                    const meta = getExpenseCategoryMeta(exp.category, customBuckets, isSuperAdminGlobal);
+                    return (
+                      <div key={exp.id} className="p-3.5 flex flex-wrap items-center justify-between gap-3 bg-white hover:bg-[#F8FAFC]">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white"
+                              style={{ backgroundColor: meta.color }}
+                            >
+                              {meta.shortLabel}
+                            </span>
+                            <span className="font-semibold text-[#0D113E] truncate">
+                              {exp.description}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-1">
+                            {exp.date} | Vendor: {exp.vendor} | Deleted {(exp.deleted_at || '').slice(0, 10)}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono-code font-bold text-[#0D113E] mr-1">
+                            {formatCurrency(exp.amount, exp.currency)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => restoreExpense(exp.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Restore</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => permanentlyDeleteExpense(exp.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-bold"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Delete Forever</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         </div>

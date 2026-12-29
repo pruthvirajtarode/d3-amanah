@@ -768,6 +768,49 @@ export const EXPENSE_CATEGORY_META: Record<BuiltInExpenseCategory, ExpenseBucket
   },
 };
 
+export const SUPER_ADMIN_EXPENSE_META: Record<BuiltInExpenseCategory, ExpenseBucketMeta> = {
+  cogs: {
+    label: 'Direct Project / API Costs',
+    shortLabel: 'Direct / API',
+    examples: 'Cloud hosting, Meta WhatsApp API, payment gateway fees, direct client delivery',
+    color: '#0D113E',
+    isCogs: true,
+    isCustom: false,
+  },
+  marketing: {
+    label: 'Marketing & Sales',
+    shortLabel: 'Marketing',
+    examples: 'Meta/Google ads, outreach campaigns, sponsorships, events',
+    color: '#E93A7D',
+    isCogs: false,
+    isCustom: false,
+  },
+  manpower: {
+    label: 'Salaries & Contractors',
+    shortLabel: 'Salaries',
+    examples: 'Staff salaries, developers, freelancers, admin contractors',
+    color: '#2563EB',
+    isCogs: false,
+    isCustom: false,
+  },
+  logistics: {
+    label: 'Operations & Misc',
+    shortLabel: 'Operations',
+    examples: 'General operating costs, travel, hardware, office supplies',
+    color: '#F59E0B',
+    isCogs: false,
+    isCustom: false,
+  },
+  fixed_overhead: {
+    label: 'Fixed / Tech & Software',
+    shortLabel: 'Tech / Software',
+    examples: 'Google Workspace, SaaS subscriptions, domains, rent, utilities',
+    color: '#10B981',
+    isCogs: false,
+    isCustom: false,
+  },
+};
+
 export const SUPER_ADMIN_FINANCE_SCOPE = '__d3_super_admin__';
 
 export function getCostBucketScopeId(bucket: Pick<CustomCostBucket, 'tenant_id'>): string {
@@ -782,9 +825,11 @@ export function getScopedCustomCostBuckets(
 }
 
 export function getAllExpenseCategoryMeta(
-  customBuckets?: CustomCostBucket[]
+  customBuckets?: CustomCostBucket[],
+  isSuperAdminMode?: boolean
 ): Record<string, ExpenseBucketMeta> {
-  const merged: Record<string, ExpenseBucketMeta> = { ...EXPENSE_CATEGORY_META };
+  const baseMeta = isSuperAdminMode ? SUPER_ADMIN_EXPENSE_META : EXPENSE_CATEGORY_META;
+  const merged: Record<string, ExpenseBucketMeta> = { ...baseMeta };
   for (const bucket of customBuckets || []) {
     merged[bucket.id] = {
       label: bucket.label,
@@ -800,9 +845,10 @@ export function getAllExpenseCategoryMeta(
 
 export function getExpenseCategoryMeta(
   category: ExpenseCategory,
-  customBuckets?: CustomCostBucket[]
+  customBuckets?: CustomCostBucket[],
+  isSuperAdminMode?: boolean
 ): ExpenseBucketMeta {
-  const all = getAllExpenseCategoryMeta(customBuckets);
+  const all = getAllExpenseCategoryMeta(customBuckets, isSuperAdminMode);
   if (all[category]) return all[category];
   return {
     label: String(category).replace(/_/g, ' '),

@@ -161,6 +161,8 @@ interface AmanahContextValue {
   addExpense: (input: Omit<ExpenseEntry, 'id' | 'created_at'>) => ExpenseEntry;
   updateExpense: (expenseId: string, patch: Partial<ExpenseEntry>) => void;
   deleteExpense: (expenseId: string) => void;
+  restoreExpense: (expenseId: string) => void;
+  permanentlyDeleteExpense: (expenseId: string) => void;
   addCustomCostBucket: (input: Omit<CustomCostBucket, 'id' | 'created_at'>) => CustomCostBucket;
   updateCustomCostBucket: (bucketId: string, patch: Partial<Omit<CustomCostBucket, 'id' | 'created_at'>>) => void;
   deleteCustomCostBucket: (bucketId: string) => void;
@@ -1924,10 +1926,33 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }));
   };
 
+  // Soft delete moves expense to Trash so deleted entries can always be recovered
   const deleteExpense = (expenseId: string) => {
+    const nowIso = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      expenses: (prev.expenses || SEED_STATE.expenses || []).map((e) =>
+        e.id === expenseId ? { ...e, deleted_at: nowIso } : e
+      ),
+      auditLogs: appendAudit(prev, 'EXPENSE_TRASHED', 'expense', expenseId, 'Moved expense entry to Trash'),
+    }));
+  };
+
+  const restoreExpense = (expenseId: string) => {
+    setState((prev) => ({
+      ...prev,
+      expenses: (prev.expenses || SEED_STATE.expenses || []).map((e) =>
+        e.id === expenseId ? { ...e, deleted_at: undefined } : e
+      ),
+      auditLogs: appendAudit(prev, 'EXPENSE_RESTORED', 'expense', expenseId, 'Restored expense entry from Trash'),
+    }));
+  };
+
+  const permanentlyDeleteExpense = (expenseId: string) => {
     setState((prev) => ({
       ...prev,
       expenses: (prev.expenses || SEED_STATE.expenses || []).filter((e) => e.id !== expenseId),
+      auditLogs: appendAudit(prev, 'EXPENSE_DELETED_FOREVER', 'expense', expenseId, 'Permanently deleted expense entry from Trash'),
     }));
   };
 
@@ -2042,6 +2067,8 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addExpense,
         updateExpense,
         deleteExpense,
+        restoreExpense,
+        permanentlyDeleteExpense,
         addCustomCostBucket,
         updateCustomCostBucket,
         deleteCustomCostBucket,
