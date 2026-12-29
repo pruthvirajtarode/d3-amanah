@@ -384,19 +384,19 @@ export const SuperAdminPage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex flex-wrap p-1 bg-white rounded-2xl border border-[#E2E8F0] shadow-card max-w-full gap-0.5">
             {[
-              { id: 'saas_dashboard', label: '1. Agency SaaS Breakdown', short: '1. SaaS' },
-              { id: 'sub_accounts', label: '2. Sub-Accounts & Toggles', short: '2. Tenants' },
-              { id: 'saas_configurator', label: '3. Pricing Matrix (V2)', short: '3. Pricing' },
-              { id: 'market_intelligence', label: '4. Market Intelligence', short: '4. Intel' },
-              { id: 'd3_roadmap', label: '5. D3 Roadmap', short: '5. Roadmap' },
-              { id: 'lead_crm', label: '6. Lead Finder & CRM', short: '6. Leads' },
-              { id: 'workflow_library', label: '7. Workflow Library', short: '7. Workflows' },
+              { id: 'saas_dashboard', label: '1. SaaS Breakdown', short: '1. SaaS' },
+              { id: 'sub_accounts', label: '2. Sub-Accounts', short: '2. Tenants' },
+              { id: 'saas_configurator', label: '3. Pricing Matrix', short: '3. Pricing' },
+              { id: 'market_intelligence', label: '4. Market Intel', short: '4. Intel' },
+              { id: 'd3_roadmap', label: '5. Roadmap', short: '5. Roadmap' },
+              { id: 'lead_crm', label: '6. Lead CRM', short: '6. Leads' },
+              { id: 'workflow_library', label: '7. Workflows', short: '7. Flows' },
             ].map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id as SuperTab)}
-                className={`px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
+                className={`px-2.5 sm:px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
                   tab === item.id
                     ? 'bg-[#0D113E] text-white shadow-xs'
                     : 'text-slate-600 hover:bg-[#F4F6FB]'

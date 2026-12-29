@@ -669,7 +669,9 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
   );
 
   const memberPassCount = (state.memberPasses || []).length;
-  const [timeframe, setTimeframe] = useState<'all' | '30d' | '90d' | 'qurban_1448'>('all');
+  const [timeframe, setTimeframe] = useState<'all' | '7d' | '30d' | '90d' | 'qurban_1448' | 'custom'>('all');
+  const [customFrom, setCustomFrom] = useState<string>('');
+  const [customTo, setCustomTo] = useState<string>('');
   const [intelSearch, setIntelSearch] = useState('');
 
   const tenantStatusCounts = useMemo(() => {
@@ -687,10 +689,22 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
       if (timeframe === 'qurban_1448') return o.service_type === 'qurban';
       const created = new Date(o.created_at).getTime();
       if (Number.isNaN(created)) return true;
+      if (timeframe === 'custom') {
+        if (customFrom) {
+          const fromMs = new Date(`${customFrom}T00:00:00`).getTime();
+          if (created < fromMs) return false;
+        }
+        if (customTo) {
+          const toMs = new Date(`${customTo}T23:59:59`).getTime();
+          if (created > toMs) return false;
+        }
+        return true;
+      }
       const days = (now - created) / (1000 * 60 * 60 * 24);
+      if (timeframe === '7d') return days <= 7;
       return timeframe === '30d' ? days <= 30 : days <= 90;
     });
-  }, [state.orders, timeframe]);
+  }, [state.orders, timeframe, customFrom, customTo]);
 
   const allTenantStats = useMemo(() => {
     const totalRevenue = filteredOrders.reduce((s, o) => s + o.total_amount, 0);
@@ -780,52 +794,100 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
   return (
     <div className="space-y-6">
       {/* Privacy, Timeframe & Export Header */}
-      <div className="bg-[#0D113E] text-white rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-elevated">
-        <div>
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#F5C518] mb-1">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>PDPA Anonymized Telemetry (Super Admin Only)</span>
+      <div className="bg-[#0D113E] text-white rounded-2xl p-5 shadow-elevated space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#F5C518] mb-1">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>PDPA Anonymized Telemetry (Super Admin Only)</span>
+            </div>
+            <h2 className="font-heading font-extrabold text-lg">
+              Singapore Qurban Market &amp; Participant Intelligence
+            </h2>
+            <p className="text-xs text-white/75 mt-0.5">
+              All-tenant revenue ranking, unique participants, SG community charity stock, district heatmap, and D3 Member Pass demographics.
+            </p>
           </div>
-          <h2 className="font-heading font-extrabold text-lg">
-            Singapore Qurban Market &amp; Participant Intelligence
-          </h2>
-          <p className="text-xs text-white/75 mt-0.5">
-            All-tenant revenue ranking, unique participants, SG community charity stock, district heatmap, and D3 Member Pass demographics.
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex flex-wrap items-center rounded-xl bg-white/10 p-1 text-[11px] font-bold gap-0.5">
+              <Calendar className="w-3.5 h-3.5 text-[#F5C518] ml-1.5 mr-1 shrink-0" />
+              {(
+                [
+                  { id: 'all', label: 'All Time' },
+                  { id: '7d', label: '7D' },
+                  { id: '30d', label: '30D' },
+                  { id: '90d', label: '90D' },
+                  { id: 'qurban_1448', label: 'Qurban 1448H' },
+                  { id: 'custom', label: 'Custom Range' },
+                ] as const
+              ).map((tf) => (
+                <button
+                  key={tf.id}
+                  type="button"
+                  onClick={() => setTimeframe(tf.id)}
+                  className={`px-2.5 py-1.5 rounded-lg transition-colors whitespace-nowrap ${
+                    timeframe === tf.id
+                      ? 'bg-[#F5C518] text-[#0D113E]'
+                      : 'text-white/80 hover:text-white'
+                  }`}
+                >
+                  {tf.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={handleExportStateOfQurbanPdf}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold shrink-0"
+            >
+              <Download className="w-4 h-4" />
+              <span>Export &quot;State of SG Qurban&quot; PDF</span>
+            </button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl bg-white/10 p-1 text-[11px] font-bold">
-            {(
-              [
-                { id: 'all', label: 'All Time' },
-                { id: '30d', label: '30D' },
-                { id: '90d', label: '90D' },
-                { id: 'qurban_1448', label: 'Qurban 1448H' },
-              ] as const
-            ).map((tf) => (
+
+        {/* Inline Custom Date Range Bar */}
+        {timeframe === 'custom' && (
+          <div className="pt-3 border-t border-white/15 flex flex-wrap items-center gap-3 text-xs">
+            <span className="font-bold text-[#F5C518] inline-flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5" />
+              <span>Custom Date Range:</span>
+            </span>
+            <label className="inline-flex items-center gap-2 text-white/80">
+              <span>From</span>
+              <input
+                type="date"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/20 text-white text-xs focus:outline-none focus:border-[#F5C518]"
+              />
+            </label>
+            <label className="inline-flex items-center gap-2 text-white/80">
+              <span>To</span>
+              <input
+                type="date"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/20 text-white text-xs focus:outline-none focus:border-[#F5C518]"
+              />
+            </label>
+            {(customFrom || customTo) && (
               <button
-                key={tf.id}
                 type="button"
-                onClick={() => setTimeframe(tf.id)}
-                className={`px-2.5 py-1.5 rounded-lg transition-colors ${
-                  timeframe === tf.id
-                    ? 'bg-[#F5C518] text-[#0D113E]'
-                    : 'text-white/80 hover:text-white'
-                }`}
+                onClick={() => {
+                  setCustomFrom('');
+                  setCustomTo('');
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-semibold"
               >
-                {tf.label}
+                Clear Dates
               </button>
-            ))}
+            )}
+            <span className="ml-auto px-2.5 py-1 rounded-full bg-[#F5C518]/20 text-[#F5C518] text-[11px] font-bold">
+              {filteredOrders.length} active orders matched
+            </span>
           </div>
-          <button
-            type="button"
-            onClick={handleExportStateOfQurbanPdf}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold shrink-0"
-          >
-            <Download className="w-4 h-4" />
-            <span>Export &quot;State of SG Qurban&quot; PDF</span>
-          </button>
-        </div>
+        )}
       </div>
 
       {/* Agency-Level Sub-Account Status Counts + Quick Search Bar */}
