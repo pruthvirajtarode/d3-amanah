@@ -13,12 +13,14 @@ import {
   Lock,
   Paperclip,
   PauseCircle,
+  Pencil,
   PieChart as PieChartIcon,
   PlayCircle,
   Plus,
   Search,
   Send,
   Sliders,
+  Trash2,
   TrendingUp,
   X,
 } from 'lucide-react';
@@ -43,6 +45,7 @@ import {
   SuperAdminRoadmapBoard,
 } from '../components/SuperAdminIntelligence';
 import { SuperAdminLeadCrm } from '../components/SuperAdminLeadCrm';
+import { SuperAdminWorkflowLibrary } from '../components/SuperAdminWorkflowLibrary';
 import { useAmanah } from '../context/AmanahContext';
 import {
   SAAS_FEATURE_CATALOG,
@@ -53,7 +56,7 @@ import {
   formatCurrency,
   getEffectiveTenantMrr,
 } from '../lib/domainEngine';
-import type { Currency, PlanTier, Tenant } from '../types/amanah';
+import type { Currency, PlanTier, Tenant, TierPricingConfig } from '../types/amanah';
 
 type SuperTab =
   | 'saas_dashboard'
@@ -61,7 +64,8 @@ type SuperTab =
   | 'saas_configurator'
   | 'market_intelligence'
   | 'd3_roadmap'
-  | 'lead_crm';
+  | 'lead_crm'
+  | 'workflow_library';
 
 const PLAN_COLORS: Record<PlanTier, string> = {
   Starter: '#2563EB',
@@ -75,8 +79,10 @@ export const SuperAdminPage: React.FC = () => {
     createTenant,
     updateTenant,
     toggleTenantActive,
+    deleteTenant,
     toggleTenantFeature,
     applyTierPresetToTenant,
+    updatePricingConfig,
     impersonateTenant,
     updateSupportTicketStatus,
     addSupportTicketRemark,
@@ -90,7 +96,64 @@ export const SuperAdminPage: React.FC = () => {
   const [showCreate, setShowCreate] = useState(false);
   const [editingTenant, setEditingTenant] = useState<Tenant | null>(null);
   const [manageTenantId, setManageTenantId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Tenant | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [editingPricingTier, setEditingPricingTier] = useState<PlanTier | null>(null);
+  const [pricingForm, setPricingForm] = useState<TierPricingConfig>({
+    monthly_sgd: 349,
+    setup_fee_sgd: 1500,
+    tagline: '',
+    share_cap_label: '',
+    overage_label: '',
+    whatsapp_pool_label: '',
+  });
   const [ticketRemarkDrafts, setTicketRemarkDrafts] = useState<Record<string, string>>({});
+
+  const getTierConfig = (tier: PlanTier): TierPricingConfig => ({
+    monthly_sgd: TIER_PRICING_SGD[tier],
+    setup_fee_sgd: TIER_SETUP_FEE_SGD[tier],
+    tagline:
+      tier === 'Starter'
+        ? 'Everything a small agency needs to ditch spreadsheets'
+        : tier === 'Growth'
+        ? 'Complete Qurban & Aqiqah automation for SG agencies'
+        : 'High-volume charities & custom website integrations',
+    share_cap_label: TIER_ANNUAL_QUOTA[tier].shareCapLabel,
+    overage_label: TIER_ANNUAL_QUOTA[tier].overageLabel,
+    whatsapp_pool_label: TIER_ANNUAL_QUOTA[tier].whatsappPoolLabel,
+    ...(state.pricingConfig?.[tier] || {}),
+  });
+
+  const handleOpenPricingEdit = (tier: PlanTier) => {
+    setPricingForm(getTierConfig(tier));
+    setEditingPricingTier(tier);
+  };
+
+  const handleSavePricing = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPricingTier) return;
+    updatePricingConfig(editingPricingTier, {
+      ...pricingForm,
+      monthly_sgd: Math.max(0, Number(pricingForm.monthly_sgd) || 0),
+      setup_fee_sgd: Math.max(0, Number(pricingForm.setup_fee_sgd) || 0),
+    });
+    setEditingPricingTier(null);
+  };
+
+  const handleConfirmDeleteTenant = () => {
+    if (!deleteTarget) return;
+    if (
+      deleteConfirmText.trim().toUpperCase() !== 'DELETE' &&
+      deleteConfirmText.trim().toLowerCase() !== deleteTarget.slug.toLowerCase()
+    ) {
+      return;
+    }
+    const id = deleteTarget.id;
+    setDeleteTarget(null);
+    setDeleteConfirmText('');
+    if (manageTenantId === id) setManageTenantId(null);
+    deleteTenant(id);
+  };
 
   const [form, setForm] = useState({
     brand_name: '',
@@ -327,6 +390,7 @@ export const SuperAdminPage: React.FC = () => {
               { id: 'market_intelligence', label: '4. Market Intelligence', short: '4. Intel' },
               { id: 'd3_roadmap', label: '5. D3 Roadmap', short: '5. Roadmap' },
               { id: 'lead_crm', label: '6. Lead Finder & CRM', short: '6. Leads' },
+              { id: 'workflow_library', label: '7. Workflow Library', short: '7. Workflows' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -378,10 +442,8 @@ export const SuperAdminPage: React.FC = () => {
                 </div>
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <span className="text-xs text-[#F5C518] font-semibold">
-                    {kpis.activeAgencies} Active
-                    {state.tenants.length - kpis.activeAgencies > 0
-                      ? ` | ${state.tenants.length - kpis.activeAgencies} Suspended`
-                      : ' Sub-Accounts'}
+                    Total {state.tenants.length} | {kpis.activeAgencies} Active |{' '}
+                    {state.tenants.length - kpis.activeAgencies} Paused
                   </span>
                   <div className="w-16 h-7">
                     <ResponsiveContainer width="100%" height="100%">
@@ -487,13 +549,34 @@ export const SuperAdminPage: React.FC = () => {
                             {t.plan_tier} | S${t.monthly_fee_sgd}/mo paused
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => toggleTenantActive(t.id)}
-                          className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0"
-                        >
-                          Reactivate
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(t)}
+                            className="p-1.5 rounded-lg border border-[#E2E8F0] hover:bg-[#F4F6FB] text-[#0D113E]"
+                            title="Edit business profile"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleTenantActive(t.id)}
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0"
+                          >
+                            Reactivate
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeleteTarget(t);
+                              setDeleteConfirmText('');
+                            }}
+                            className="p-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shrink-0"
+                            title="Permanently delete stopped sub-account"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     ))}
                 </div>
@@ -525,7 +608,9 @@ export const SuperAdminPage: React.FC = () => {
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-mono-code font-bold text-[#0D113E]">{tkt.id}</span>
                             <span className="px-2 py-0.5 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-bold uppercase text-[#2563EB]">
-                              {tkt.category.replace(/_/g, ' ')}
+                              {tkt.category === 'others' && tkt.custom_category
+                                ? `Others: ${tkt.custom_category}`
+                                : tkt.category.replace(/_/g, ' ')}
                             </span>
                             <span className="font-bold text-[#0D113E]">{tkt.tenant_name}</span>
                           </div>
@@ -856,6 +941,14 @@ export const SuperAdminPage: React.FC = () => {
                                 <Eye className="w-3 h-3 text-[#F5C518]" />
                                 <span>Preview</span>
                               </button>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEdit(t)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-white hover:bg-[#F4F6FB] text-[#0D113E] text-[11px] font-semibold"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                <span>Edit</span>
+                              </button>
                             </div>
                           </td>
                         </tr>
@@ -1017,7 +1110,8 @@ export const SuperAdminPage: React.FC = () => {
                         onClick={() => handleOpenEdit(tenant)}
                         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#E2E8F0] hover:bg-[#F4F6FB] text-[#0D113E] text-xs font-semibold"
                       >
-                        Branding
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Edit Profile</span>
                       </button>
                       <Link
                         to={`/book/${tenant.slug}`}
@@ -1026,21 +1120,35 @@ export const SuperAdminPage: React.FC = () => {
                         <Globe className="w-3.5 h-3.5" />
                         <ExternalLink className="w-3 h-3" />
                       </Link>
-                      <button
-                        type="button"
-                        onClick={() => toggleTenantActive(tenant.id)}
-                        className={`ml-auto inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold ${
-                          tenant.is_active
-                            ? 'text-rose-600 hover:bg-rose-50'
-                            : 'text-emerald-600 hover:bg-emerald-50'
-                        }`}
-                      >
-                        {tenant.is_active ? (
-                          <PauseCircle className="w-4 h-4" />
-                        ) : (
-                          <PlayCircle className="w-4 h-4" />
-                        )}
-                      </button>
+                      <div className="ml-auto flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => toggleTenantActive(tenant.id)}
+                          title={tenant.is_active ? 'Pause / Suspend sub-account' : 'Reactivate sub-account'}
+                          className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold ${
+                            tenant.is_active
+                              ? 'text-amber-600 hover:bg-amber-50'
+                              : 'text-emerald-600 hover:bg-emerald-50'
+                          }`}
+                        >
+                          {tenant.is_active ? (
+                            <PauseCircle className="w-4 h-4" />
+                          ) : (
+                            <PlayCircle className="w-4 h-4" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteTarget(tenant);
+                            setDeleteConfirmText('');
+                          }}
+                          title="Permanently delete sub-account and all scoped data"
+                          className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -1111,10 +1219,10 @@ export const SuperAdminPage: React.FC = () => {
                 ]
               ).map((plan) => {
                 const preset = TIER_FEATURE_PRESETS[plan.tier];
-                const quota = TIER_ANNUAL_QUOTA[plan.tier];
-                const monthly = TIER_PRICING_SGD[plan.tier];
+                const cfg = getTierConfig(plan.tier);
+                const monthly = cfg.monthly_sgd;
                 const annualTotal = monthly * 12;
-                const setupFee = TIER_SETUP_FEE_SGD[plan.tier];
+                const setupFee = cfg.setup_fee_sgd;
                 const tenantCount = state.tenants.filter((t) => t.plan_tier === plan.tier).length;
                 return (
                   <div
@@ -1128,18 +1236,32 @@ export const SuperAdminPage: React.FC = () => {
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <span className="font-heading font-extrabold text-xl">{plan.tier}</span>
-                        {plan.highlight ? (
-                          <span className="px-2.5 py-1 rounded-full bg-[#F5C518] text-[#0D113E] text-[10px] font-extrabold uppercase tracking-wider">
-                            Most Popular
-                          </span>
-                        ) : (
-                          <span className="px-2.5 py-0.5 rounded-full bg-[#F4F6FB] text-slate-600 text-[10px] font-bold">
-                            {tenantCount} Active
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5">
+                          {plan.highlight ? (
+                            <span className="px-2.5 py-1 rounded-full bg-[#F5C518] text-[#0D113E] text-[10px] font-extrabold uppercase tracking-wider">
+                              Most Popular
+                            </span>
+                          ) : (
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#F4F6FB] text-slate-600 text-[10px] font-bold">
+                              {tenantCount} Active
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenPricingEdit(plan.tier)}
+                            className={`p-1.5 rounded-lg border transition-colors ${
+                              plan.highlight
+                                ? 'border-white/25 bg-white/10 hover:bg-white/20 text-[#F5C518]'
+                                : 'border-[#E2E8F0] bg-[#F4F6FB] hover:bg-slate-200/70 text-[#0D113E]'
+                            }`}
+                            title={`Edit ${plan.tier} pricing & quotas`}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                       <p className={`text-xs mb-4 ${plan.highlight ? 'text-white/75' : 'text-slate-500'}`}>
-                        {plan.tagline}
+                        {cfg.tagline}
                       </p>
 
                       <div className="flex items-baseline gap-1">
@@ -1183,9 +1305,9 @@ export const SuperAdminPage: React.FC = () => {
                             : 'text-[#2563EB] border-[#E2E8F0]'
                         }`}
                       >
-                        <div>{quota.shareCapLabel} ({quota.overageLabel})</div>
+                        <div>{cfg.share_cap_label} ({cfg.overage_label})</div>
                         <div className={`text-[11px] font-medium ${plan.highlight ? 'text-white/75' : 'text-slate-500'}`}>
-                          WhatsApp Pool: {quota.whatsappPoolLabel}
+                          WhatsApp Pool: {cfg.whatsapp_pool_label}
                         </div>
                       </div>
 
@@ -1264,6 +1386,7 @@ export const SuperAdminPage: React.FC = () => {
         {/* ================================================================ */}
         {tab === 'd3_roadmap' && <SuperAdminRoadmapBoard />}
         {tab === 'lead_crm' && <SuperAdminLeadCrm />}
+        {tab === 'workflow_library' && <SuperAdminWorkflowLibrary />}
       </div>
 
       {/* ================================================================== */}
@@ -1379,25 +1502,232 @@ export const SuperAdminPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-4 border-t border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-3 sticky bottom-0">
-              <button
-                type="button"
-                onClick={() => {
-                  const id = managedTenant.id;
-                  setManageTenantId(null);
-                  handleImpersonate(id);
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0D113E] text-white text-xs font-bold"
-              >
-                <Eye className="w-4 h-4 text-[#F5C518]" />
-                <span>Preview Client Workspace</span>
-              </button>
+            <div className="p-4 border-t border-[#E2E8F0] bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-2 sticky bottom-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = managedTenant.id;
+                    setManageTenantId(null);
+                    handleImpersonate(id);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#0D113E] text-white text-xs font-bold"
+                >
+                  <Eye className="w-4 h-4 text-[#F5C518]" />
+                  <span>Preview</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = managedTenant;
+                    setManageTenantId(null);
+                    handleOpenEdit(target);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] bg-white hover:bg-[#F4F6FB] text-[#0D113E] text-xs font-bold"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Edit Profile</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteTarget(managedTenant);
+                    setDeleteConfirmText('');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete</span>
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={() => setManageTenantId(null)}
                 className="px-5 py-2.5 rounded-xl bg-[#F5C518] text-[#0D113E] text-xs font-bold"
               >
                 Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Super Admin Edit Pricing Matrix Modal */}
+      {editingPricingTier && (
+        <div className="fixed inset-0 z-50 bg-[#0D113E]/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-lg p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="font-heading font-bold text-base text-[#0D113E]">
+                  Edit {editingPricingTier} Tier Pricing &amp; Quotas
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Super Admin override for list pricing, setup fee, share cap &amp; WhatsApp pool
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingPricingTier(null)}
+                className="p-1.5 rounded-lg hover:bg-[#F4F6FB]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSavePricing} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Monthly Price (SGD)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={pricingForm.monthly_sgd}
+                    onChange={(e) =>
+                      setPricingForm({ ...pricingForm, monthly_sgd: Number(e.target.value) })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] font-mono-code font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    One-Time Setup Fee (SGD)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={pricingForm.setup_fee_sgd}
+                    onChange={(e) =>
+                      setPricingForm({ ...pricingForm, setup_fee_sgd: Number(e.target.value) })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] font-mono-code font-bold"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Card Tagline</label>
+                <input
+                  type="text"
+                  required
+                  value={pricingForm.tagline}
+                  onChange={(e) => setPricingForm({ ...pricingForm, tagline: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0]"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Annual Share Cap</label>
+                  <input
+                    type="text"
+                    required
+                    value={pricingForm.share_cap_label}
+                    onChange={(e) =>
+                      setPricingForm({ ...pricingForm, share_cap_label: e.target.value })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Overage Fee</label>
+                  <input
+                    type="text"
+                    required
+                    value={pricingForm.overage_label}
+                    onChange={(e) =>
+                      setPricingForm({ ...pricingForm, overage_label: e.target.value })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0]"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  WhatsApp Utility Pool Label
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={pricingForm.whatsapp_pool_label}
+                  onChange={(e) =>
+                    setPricingForm({ ...pricingForm, whatsapp_pool_label: e.target.value })
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0]"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#E2E8F0]">
+                <button
+                  type="button"
+                  onClick={() => setEditingPricingTier(null)}
+                  className="px-4 py-2 rounded-xl border border-[#E2E8F0] text-slate-600 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] font-bold"
+                >
+                  Save Pricing Matrix
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Permanent Sub-Account Deletion Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-[#0D113E]/70 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-rose-200 shadow-2xl w-full max-w-md p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-heading font-bold text-base text-rose-800">
+                  Permanently Delete Sub-Account
+                </h3>
+                <p className="text-xs text-slate-600 mt-1">
+                  This will permanently remove <strong>{deleteTarget.brand_name}</strong> (
+                  <code className="font-mono-code">/{deleteTarget.slug}</code>) and ALL its scoped profiles, programmes, orders, share pools, payments, deliveries, certificates, expenses, and tickets from local and cloud storage.
+                </p>
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Type <code className="font-mono-code font-bold text-rose-700">DELETE</code> or{' '}
+                <code className="font-mono-code font-bold text-rose-700">{deleteTarget.slug}</code> to confirm
+              </label>
+              <input
+                type="text"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder="DELETE"
+                className="w-full px-3 py-2 rounded-xl border border-rose-300 bg-rose-50/40 text-xs font-mono-code font-bold text-rose-900"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteTarget(null);
+                  setDeleteConfirmText('');
+                }}
+                className="px-4 py-2 rounded-xl border border-[#E2E8F0] text-slate-600 text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  deleteConfirmText.trim().toUpperCase() !== 'DELETE' &&
+                  deleteConfirmText.trim().toLowerCase() !== deleteTarget.slug.toLowerCase()
+                }
+                onClick={handleConfirmDeleteTenant}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-40 text-white text-xs font-bold"
+              >
+                Permanently Delete All Data
               </button>
             </div>
           </div>

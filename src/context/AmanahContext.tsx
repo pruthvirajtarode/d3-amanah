@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { SEED_STATE } from '../data/seedData';
+import { DEFAULT_WORKFLOW_LIBRARY } from '../components/SuperAdminWorkflowLibrary';
 import {
   fetchCloudState,
   pushCloudState,
@@ -7,8 +8,10 @@ import {
 } from '../lib/supabaseSync';
 import { isSupabaseConfigured } from '../lib/supabaseClient';
 import {
+  TIER_ANNUAL_QUOTA,
   TIER_FEATURE_PRESETS,
   TIER_PRICING_SGD,
+  TIER_SETUP_FEE_SGD,
   buildInstallmentSchedule,
   calculateOrderTotal,
   detectParticipantConflict,
@@ -34,6 +37,8 @@ import type {
   CrmLead,
   DeliveryPortion,
   ExpenseEntry,
+  TierPricingConfig,
+  WorkflowTemplate,
   DeliveryRecord,
   DeliveryZone,
   HealthStatus,
@@ -124,8 +129,18 @@ interface AmanahContextValue {
   createTenant: (input: CreateTenantInput) => Tenant;
   updateTenant: (tenantId: string, patch: Partial<Tenant>) => void;
   toggleTenantActive: (tenantId: string) => void;
+  deleteTenant: (tenantId: string) => void;
   toggleTenantFeature: (tenantId: string, feature: keyof TenantFeatures) => void;
   applyTierPresetToTenant: (tenantId: string, tier: PlanTier) => void;
+
+  // Master Workflow Library (Super Admin Only Infrastructure)
+  addWorkflowTemplate: (input: Omit<WorkflowTemplate, 'id' | 'updated_at'>) => WorkflowTemplate;
+  updateWorkflowTemplate: (workflowId: string, patch: Partial<WorkflowTemplate>) => void;
+  deleteWorkflowTemplate: (workflowId: string) => void;
+  toggleTenantWorkflow: (tenantId: string, workflowId: string) => void;
+
+  // Editable Pricing Matrix (Super Admin)
+  updatePricingConfig: (tier: PlanTier, patch: Partial<TierPricingConfig>) => void;
 
   // Team management
   createTeamMember: (input: CreateTeamMemberInput) => Promise<{ ok: boolean; error?: string }>;
@@ -611,6 +626,181 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           'tenant',
           tenantId,
           `Set tenant active status to ${String(nextStatus)}`,
+          tenantId
+        ),
+      };
+    });
+  };
+
+  const deleteTenant = (tenantId: string) => {
+    setState((prev) => {
+      const target = prev.tenants.find((t) => t.id === tenantId);
+      if (!target) return prev;
+      return {
+        ...prev,
+        tenants: prev.tenants.filter((t) => t.id !== tenantId),
+        profiles: prev.profiles.filter((p) => p.tenant_id !== tenantId),
+        programmes: prev.programmes.filter((p) => p.tenant_id !== tenantId),
+        sharePools: prev.sharePools.filter((sp) => sp.tenant_id !== tenantId),
+        orders: prev.orders.filter((o) => o.tenant_id !== tenantId),
+        livestock: prev.livestock.filter((l) => l.tenant_id !== tenantId),
+        payments: prev.payments.filter((pm) => pm.tenant_id !== tenantId),
+        deliveries: prev.deliveries.filter((d) => d.tenant_id !== tenantId),
+        certificates: prev.certificates.filter((c) => c.tenant_id !== tenantId),
+        webhookEndpoints: prev.webhookEndpoints.filter((w) => w.tenant_id !== tenantId),
+        webhookLogs: prev.webhookLogs.filter((wl) => wl.tenant_id !== tenantId),
+        exceptions: prev.exceptions.filter((ex) => ex.tenant_id !== tenantId),
+        pastDonors: (prev.pastDonors || []).filter((pd) => pd.tenant_id !== tenantId),
+        supportTickets: (prev.supportTickets || []).filter((st) => st.tenant_id !== tenantId),
+        expenses: (prev.expenses || []).filter((ex) => ex.tenant_id !== tenantId),
+        auditLogs: appendAudit(
+          prev,
+          'TENANT_PERMANENTLY_DELETED',
+          'tenant',
+          tenantId,
+          `Permanently deleted sub-account ${target.brand_name} (${target.slug}) and all scoped records`,
+          null
+        ),
+      };
+    });
+    if (session?.impersonatingTenantId === tenantId) {
+      impersonateTenant(null);
+    }
+  };
+
+  const getBasePricingConfig = (prev: AmanahState): Record<PlanTier, TierPricingConfig> => ({
+    Starter: {
+      monthly_sgd: TIER_PRICING_SGD.Starter,
+      setup_fee_sgd: TIER_SETUP_FEE_SGD.Starter,
+      tagline: 'Everything a small agency needs to ditch spreadsheets',
+      share_cap_label: TIER_ANNUAL_QUOTA.Starter.shareCapLabel,
+      overage_label: TIER_ANNUAL_QUOTA.Starter.overageLabel,
+      whatsapp_pool_label: TIER_ANNUAL_QUOTA.Starter.whatsappPoolLabel,
+      ...(prev.pricingConfig?.Starter || {}),
+    },
+    Growth: {
+      monthly_sgd: TIER_PRICING_SGD.Growth,
+      setup_fee_sgd: TIER_SETUP_FEE_SGD.Growth,
+      tagline: 'Complete Qurban & Aqiqah automation for SG agencies',
+      share_cap_label: TIER_ANNUAL_QUOTA.Growth.shareCapLabel,
+      overage_label: TIER_ANNUAL_QUOTA.Growth.overageLabel,
+      whatsapp_pool_label: TIER_ANNUAL_QUOTA.Growth.whatsappPoolLabel,
+      ...(prev.pricingConfig?.Growth || {}),
+    },
+    Enterprise: {
+      monthly_sgd: TIER_PRICING_SGD.Enterprise,
+      setup_fee_sgd: TIER_SETUP_FEE_SGD.Enterprise,
+      tagline: 'High-volume charities & custom website integrations',
+      share_cap_label: TIER_ANNUAL_QUOTA.Enterprise.shareCapLabel,
+      overage_label: TIER_ANNUAL_QUOTA.Enterprise.overageLabel,
+      whatsapp_pool_label: TIER_ANNUAL_QUOTA.Enterprise.whatsappPoolLabel,
+      ...(prev.pricingConfig?.Enterprise || {}),
+    },
+  });
+
+  const updatePricingConfig = (tier: PlanTier, patch: Partial<TierPricingConfig>) => {
+    setState((prev) => {
+      const base = getBasePricingConfig(prev);
+      const nextTier: TierPricingConfig = { ...base[tier], ...patch };
+      return {
+        ...prev,
+        pricingConfig: {
+          ...base,
+          [tier]: nextTier,
+        },
+        auditLogs: appendAudit(
+          prev,
+          'PRICING_MATRIX_UPDATED',
+          'pricing',
+          tier,
+          `Updated ${tier} plan pricing config (S$${nextTier.monthly_sgd}/mo, setup S$${nextTier.setup_fee_sgd})`,
+          null
+        ),
+      };
+    });
+  };
+
+  const addWorkflowTemplate = (
+    input: Omit<WorkflowTemplate, 'id' | 'updated_at'>
+  ): WorkflowTemplate => {
+    const wf: WorkflowTemplate = {
+      ...input,
+      id: `wf-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      updated_at: new Date().toISOString(),
+    };
+    setState((prev) => {
+      const current =
+        prev.workflowLibrary && prev.workflowLibrary.length > 0
+          ? prev.workflowLibrary
+          : DEFAULT_WORKFLOW_LIBRARY;
+      return {
+        ...prev,
+        workflowLibrary: [wf, ...current],
+        auditLogs: appendAudit(
+          prev,
+          'WORKFLOW_TEMPLATE_CREATED',
+          'workflow',
+          wf.id,
+          `Created master workflow skeleton ${wf.code}: ${wf.name}`,
+          null
+        ),
+      };
+    });
+    return wf;
+  };
+
+  const updateWorkflowTemplate = (workflowId: string, patch: Partial<WorkflowTemplate>) => {
+    setState((prev) => {
+      const current =
+        prev.workflowLibrary && prev.workflowLibrary.length > 0
+          ? prev.workflowLibrary
+          : DEFAULT_WORKFLOW_LIBRARY;
+      return {
+        ...prev,
+        workflowLibrary: current.map((w) =>
+          w.id === workflowId ? { ...w, ...patch, updated_at: new Date().toISOString() } : w
+        ),
+      };
+    });
+  };
+
+  const deleteWorkflowTemplate = (workflowId: string) => {
+    setState((prev) => {
+      const current =
+        prev.workflowLibrary && prev.workflowLibrary.length > 0
+          ? prev.workflowLibrary
+          : DEFAULT_WORKFLOW_LIBRARY;
+      return {
+        ...prev,
+        workflowLibrary: current.filter((w) => w.id !== workflowId),
+        tenants: prev.tenants.map((t) => ({
+          ...t,
+          active_workflow_ids: (t.active_workflow_ids || []).filter((id) => id !== workflowId),
+        })),
+      };
+    });
+  };
+
+  const toggleTenantWorkflow = (tenantId: string, workflowId: string) => {
+    setState((prev) => {
+      const target = prev.tenants.find((t) => t.id === tenantId);
+      if (!target) return prev;
+      const existing = target.active_workflow_ids || [];
+      const isCurrentlyOn = existing.includes(workflowId);
+      const nextIds = isCurrentlyOn
+        ? existing.filter((id) => id !== workflowId)
+        : [...existing, workflowId];
+      return {
+        ...prev,
+        tenants: prev.tenants.map((t) =>
+          t.id === tenantId ? { ...t, active_workflow_ids: nextIds } : t
+        ),
+        auditLogs: appendAudit(
+          prev,
+          isCurrentlyOn ? 'WORKFLOW_DEACTIVATED' : 'WORKFLOW_ACTIVATED',
+          'workflow',
+          workflowId,
+          `${isCurrentlyOn ? 'Stopped' : 'Activated'} workflow ${workflowId} for ${target.brand_name}`,
           tenantId
         ),
       };
@@ -1752,8 +1942,14 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         createTenant,
         updateTenant,
         toggleTenantActive,
+        deleteTenant,
         toggleTenantFeature,
         applyTierPresetToTenant,
+        addWorkflowTemplate,
+        updateWorkflowTemplate,
+        deleteWorkflowTemplate,
+        toggleTenantWorkflow,
+        updatePricingConfig,
         createTeamMember,
         updateTeamMember,
         deleteTeamMember,

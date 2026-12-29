@@ -77,6 +77,7 @@ export interface Tenant {
   monthly_discount_pct?: number;
   discount_note?: string;
   enabled_features: TenantFeatures;
+  active_workflow_ids?: string[];
   is_active: boolean;
   created_at: string;
 }
@@ -384,7 +385,14 @@ export interface SupportTicket {
   id: string;
   tenant_id: string;
   tenant_name: string;
-  category: 'new_programme' | 'addon_upgrade' | 'brand_update' | 'role_access' | 'technical_support';
+  category:
+    | 'new_programme'
+    | 'addon_upgrade'
+    | 'brand_update'
+    | 'role_access'
+    | 'technical_support'
+    | 'others';
+  custom_category?: string;
   subject: string;
   details: string;
   attachment_name?: string;
@@ -393,6 +401,37 @@ export interface SupportTicket {
   status: 'open' | 'in_progress' | 'resolved';
   created_by: string;
   created_at: string;
+}
+
+export interface WorkflowStep {
+  id: string;
+  type: 'trigger' | 'condition' | 'wait' | 'whatsapp' | 'email' | 'status_update' | 'webhook' | 'internal_alert';
+  title: string;
+  config_summary: string;
+}
+
+export interface WorkflowTemplate {
+  id: string;
+  code: string;
+  name: string;
+  vertical: 'qurban_aqiqah' | 'general_crm';
+  category: 'onboarding' | 'payment' | 'fulfilment' | 'retention' | 'delivery' | 'lead_gen';
+  trigger_event: string;
+  description: string;
+  min_tier: PlanTier;
+  merge_fields: string[];
+  steps: WorkflowStep[];
+  is_published: boolean;
+  updated_at: string;
+}
+
+export interface TierPricingConfig {
+  monthly_sgd: number;
+  setup_fee_sgd: number;
+  tagline: string;
+  share_cap_label: string;
+  overage_label: string;
+  whatsapp_pool_label: string;
 }
 
 export type ExpenseCategory =
@@ -440,4 +479,6 @@ export interface AmanahState {
   crmLeads?: CrmLead[];
   supportTickets?: SupportTicket[];
   expenses?: ExpenseEntry[];
+  workflowLibrary?: WorkflowTemplate[];
+  pricingConfig?: Record<PlanTier, TierPricingConfig>;
 }

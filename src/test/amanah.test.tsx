@@ -410,4 +410,68 @@ describe('D3 Amanah Automated Quality, Security & Domain Suite', () => {
     expect(discounted.discountAmount).toBe(70);
     expect(discounted.netMrr).toBe(279);
   });
+
+  it('13. Supports Master Workflow Library toggles, editable Pricing Matrix, Others support category, and permanent sub-account deletion', () => {
+    const SyncUpHarness = () => {
+      const ctx = useAmanah();
+      const target = ctx.state.tenants.find((t) => t.id === 'tenant-my-002');
+      const myOrdersCount = ctx.state.orders.filter((o) => o.tenant_id === 'tenant-my-002').length;
+      return (
+        <div>
+          <div data-testid="tenant-exists">{String(Boolean(target))}</div>
+          <div data-testid="my-orders">{myOrdersCount}</div>
+          <div data-testid="wf-count">{(target?.active_workflow_ids || []).length}</div>
+          <div data-testid="growth-price">
+            {ctx.state.pricingConfig?.Growth?.monthly_sgd ?? 349}
+          </div>
+          <div data-testid="ticket-cat">
+            {ctx.state.supportTickets?.[0]?.custom_category || ''}
+          </div>
+          <button onClick={() => ctx.toggleTenantWorkflow('tenant-my-002', 'wf-booking-confirmed')}>
+            Toggle WF
+          </button>
+          <button onClick={() => ctx.updatePricingConfig('Growth', { monthly_sgd: 399 })}>
+            Edit Price
+          </button>
+          <button
+            onClick={() =>
+              ctx.createSupportTicket({
+                tenant_id: 'tenant-sg-001',
+                tenant_name: 'D3 Amanah Demo Agency (SG)',
+                category: 'others',
+                custom_category: 'Custom ERP Sync',
+                subject: 'Need Xero webhook',
+                details: 'Sync monthly ledger',
+              })
+            }
+          >
+            Add Others Ticket
+          </button>
+          <button onClick={() => ctx.deleteTenant('tenant-my-002')}>Delete Tenant</button>
+        </div>
+      );
+    };
+
+    render(
+      <AmanahProvider>
+        <SyncUpHarness />
+      </AmanahProvider>
+    );
+
+    expect(screen.getByTestId('tenant-exists').textContent).toBe('true');
+    expect(screen.getByTestId('wf-count').textContent).toBe('0');
+
+    fireEvent.click(screen.getByText('Toggle WF'));
+    expect(screen.getByTestId('wf-count').textContent).toBe('1');
+
+    fireEvent.click(screen.getByText('Edit Price'));
+    expect(screen.getByTestId('growth-price').textContent).toBe('399');
+
+    fireEvent.click(screen.getByText('Add Others Ticket'));
+    expect(screen.getByTestId('ticket-cat').textContent).toBe('Custom ERP Sync');
+
+    fireEvent.click(screen.getByText('Delete Tenant'));
+    expect(screen.getByTestId('tenant-exists').textContent).toBe('false');
+    expect(screen.getByTestId('my-orders').textContent).toBe('0');
+  });
 });

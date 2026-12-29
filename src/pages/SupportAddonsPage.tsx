@@ -50,6 +50,7 @@ export const SupportAddonsPage: React.FC = () => {
   const tenantName = activeTenant?.brand_name || 'D3 Amanah Agency';
 
   const [category, setCategory] = useState<SupportTicket['category']>('technical_support');
+  const [customCategory, setCustomCategory] = useState('');
   const [subject, setSubject] = useState('');
   const [details, setDetails] = useState('');
   const [attachmentName, setAttachmentName] = useState<string>('');
@@ -78,16 +79,19 @@ export const SupportAddonsPage: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!subject.trim() || !details.trim()) return;
+    if (category === 'others' && !customCategory.trim()) return;
     const tkt = createSupportTicket({
       tenant_id: tenantId,
       tenant_name: tenantName,
       category,
+      custom_category: category === 'others' ? customCategory.trim() : undefined,
       subject: subject.trim(),
       details: details.trim(),
       attachment_name: attachmentName || undefined,
       attachment_data_url: attachmentDataUrl || undefined,
     });
     setSubmittedMsg(`Support ticket ${tkt.id} sent directly to D3 Super Admin / IT.`);
+    setCustomCategory('');
     setSubject('');
     setDetails('');
     setAttachmentName('');
@@ -186,8 +190,24 @@ export const SupportAddonsPage: React.FC = () => {
                   <option value="role_access">Additional Staff Role Allocation</option>
                   <option value="addon_upgrade">Plan Tier / Add-On Upgrade</option>
                   <option value="technical_support">Technical / Automation Support</option>
+                  <option value="others">Others (Specify Custom Request)</option>
                 </select>
               </div>
+              {category === 'others' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Custom Category / Request Type
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={customCategory}
+                    onChange={(e) => setCustomCategory(e.target.value)}
+                    placeholder="e.g. Data Migration, Accounting Sync, Custom Integration..."
+                    className="w-full px-3 py-2 rounded-xl border border-[#2563EB]/40 bg-blue-50/40 text-sm"
+                  />
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Subject</label>
                 <input
@@ -270,7 +290,9 @@ export const SupportAddonsPage: React.FC = () => {
                       <div className="flex items-center gap-2">
                         <span className="font-mono-code font-bold text-[#0D113E]">{tkt.id}</span>
                         <span className="px-2 py-0.5 rounded-full bg-white border border-[#E2E8F0] text-[10px] font-bold uppercase text-[#2563EB]">
-                          {tkt.category.replace(/_/g, ' ')}
+                          {tkt.category === 'others' && tkt.custom_category
+                            ? `Others: ${tkt.custom_category}`
+                            : tkt.category.replace(/_/g, ' ')}
                         </span>
                       </div>
                       <span

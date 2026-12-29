@@ -5,6 +5,7 @@ import {
   Award,
   BarChart3,
   Bell,
+  Calendar,
   CheckCircle2,
   CreditCard,
   Download,
@@ -51,29 +52,65 @@ export const AdminDashboardPage: React.FC = () => {
     useAmanah();
   const [tab, setTab] = useState<DashboardTab>('overview');
   const [nudgeMessage, setNudgeMessage] = useState<string | null>(null);
+  const [dateRangePreset, setDateRangePreset] = useState<'all' | '7d' | '30d' | '90d' | 'custom'>('all');
+  const [customFrom, setCustomFrom] = useState<string>('');
+  const [customTo, setCustomTo] = useState<string>('');
 
   const tenantId = activeTenant?.id || 'tenant-sg-001';
   const currency = activeTenant?.currency || 'SGD';
+
+  const matchesDateRange = useMemo(() => {
+    const now = Date.now();
+    return (iso?: string) => {
+      if (dateRangePreset === 'all' || !iso) return true;
+      const t = new Date(iso).getTime();
+      if (Number.isNaN(t)) return true;
+      if (dateRangePreset === 'custom') {
+        if (customFrom) {
+          const fromMs = new Date(`${customFrom}T00:00:00`).getTime();
+          if (t < fromMs) return false;
+        }
+        if (customTo) {
+          const toMs = new Date(`${customTo}T23:59:59`).getTime();
+          if (t > toMs) return false;
+        }
+        return true;
+      }
+      const days = (now - t) / (1000 * 60 * 60 * 24);
+      if (dateRangePreset === '7d') return days <= 7;
+      if (dateRangePreset === '30d') return days <= 30;
+      return days <= 90;
+    };
+  }, [dateRangePreset, customFrom, customTo]);
 
   const tenantProgrammes = useMemo(
     () => state.programmes.filter((p) => p.tenant_id === tenantId),
     [state.programmes, tenantId]
   );
   const tenantOrders = useMemo(
-    () => state.orders.filter((o) => o.tenant_id === tenantId),
-    [state.orders, tenantId]
+    () =>
+      state.orders.filter(
+        (o) => o.tenant_id === tenantId && matchesDateRange(o.created_at)
+      ),
+    [state.orders, tenantId, matchesDateRange]
   );
   const tenantPayments = useMemo(
-    () => state.payments.filter((p) => p.tenant_id === tenantId),
-    [state.payments, tenantId]
+    () =>
+      state.payments.filter(
+        (p) => p.tenant_id === tenantId && matchesDateRange(p.verified_at || undefined)
+      ),
+    [state.payments, tenantId, matchesDateRange]
   );
   const tenantLivestock = useMemo(
     () => state.livestock.filter((l) => l.tenant_id === tenantId),
     [state.livestock, tenantId]
   );
   const tenantCerts = useMemo(
-    () => state.certificates.filter((c) => c.tenant_id === tenantId),
-    [state.certificates, tenantId]
+    () =>
+      state.certificates.filter(
+        (c) => c.tenant_id === tenantId && matchesDateRange(c.issued_at)
+      ),
+    [state.certificates, tenantId, matchesDateRange]
   );
   const openExceptions = useMemo(
     () => state.exceptions.filter((e) => e.tenant_id === tenantId && e.status === 'open'),
@@ -283,7 +320,33 @@ export const AdminDashboardPage: React.FC = () => {
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1 p-1 bg-white rounded-xl border border-[#E2E8F0] shadow-card text-[11px] font-bold">
+            <Calendar className="w-3.5 h-3.5 text-slate-400 ml-1.5 mr-0.5 shrink-0" />
+            {(
+              [
+                { id: 'all', label: 'All Time' },
+                { id: '7d', label: '7D' },
+                { id: '30d', label: '30D' },
+                { id: '90d', label: '90D' },
+                { id: 'custom', label: 'Custom' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setDateRangePreset(opt.id)}
+                className={`px-2 py-1 rounded-lg transition-colors ${
+                  dateRangePreset === opt.id
+                    ? 'bg-[#0D113E] text-[#F5C518]'
+                    : 'text-slate-600 hover:bg-[#F4F6FB]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
           <Link
             to="/admin/quotas"
             className="px-3.5 py-2 rounded-xl bg-white border border-[#E2E8F0] text-xs font-semibold text-[#0D113E] hover:bg-[#F4F6FB]"
@@ -298,6 +361,46 @@ export const AdminDashboardPage: React.FC = () => {
           </Link>
         </div>
       </div>
+
+      {/* Custom Date Range Picker Bar (Agency Dashboard Summary) */}
+      {dateRangePreset === 'custom' && (
+        <div className="mb-5 p-3 rounded-2xl bg-white border border-[#E2E8F0] shadow-card flex flex-wrap items-center gap-3 text-xs">
+          <span className="font-bold text-[#0D113E]">Custom Date Range:</span>
+          <label className="inline-flex items-center gap-1.5 text-slate-600">
+            <span>From</span>
+            <input
+              type="date"
+              value={customFrom}
+              onChange={(e) => setCustomFrom(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-medium text-[#0D113E]"
+            />
+          </label>
+          <label className="inline-flex items-center gap-1.5 text-slate-600">
+            <span>To</span>
+            <input
+              type="date"
+              value={customTo}
+              onChange={(e) => setCustomTo(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-medium text-[#0D113E]"
+            />
+          </label>
+          {(customFrom || customTo) && (
+            <button
+              type="button"
+              onClick={() => {
+                setCustomFrom('');
+                setCustomTo('');
+              }}
+              className="px-2.5 py-1 rounded-lg bg-[#F4F6FB] hover:bg-slate-200/70 text-[#0D113E] font-semibold"
+            >
+              Clear Dates
+            </button>
+          )}
+          <span className="ml-auto text-[11px] font-semibold text-[#2563EB]">
+            Showing {tenantOrders.length} orders in selected range
+          </span>
+        </div>
+      )}
 
       {nudgeMessage && (
         <div className="mb-4 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">

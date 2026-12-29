@@ -12,6 +12,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Search,
   ShieldCheck,
   Trash2,
   TrendingUp,
@@ -669,6 +670,14 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
 
   const memberPassCount = (state.memberPasses || []).length;
   const [timeframe, setTimeframe] = useState<'all' | '30d' | '90d' | 'qurban_1448'>('all');
+  const [intelSearch, setIntelSearch] = useState('');
+
+  const tenantStatusCounts = useMemo(() => {
+    const total = tenants.length;
+    const active = tenants.filter((t) => t.is_active).length;
+    const paused = total - active;
+    return { total, active, paused };
+  }, [tenants]);
 
   const filteredOrders = useMemo(() => {
     const now = Date.now();
@@ -819,6 +828,51 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
         </div>
       </div>
 
+      {/* Agency-Level Sub-Account Status Counts + Quick Search Bar */}
+      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 shadow-card flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="px-3.5 py-2 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0]">
+            <div className="text-[10px] font-bold uppercase text-slate-500">Total Sub-Accounts</div>
+            <div className="font-heading font-extrabold text-xl text-[#0D113E]">
+              {tenantStatusCounts.total}
+            </div>
+          </div>
+          <div className="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200">
+            <div className="text-[10px] font-bold uppercase text-emerald-700">Active Accounts</div>
+            <div className="font-heading font-extrabold text-xl text-emerald-800">
+              {tenantStatusCounts.active}
+            </div>
+          </div>
+          <div className="px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200">
+            <div className="text-[10px] font-bold uppercase text-rose-700">Paused / Stopped</div>
+            <div className="font-heading font-extrabold text-xl text-rose-800">
+              {tenantStatusCounts.paused}
+            </div>
+          </div>
+        </div>
+
+        <div className="relative flex-1 min-w-[230px] max-w-md">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={intelSearch}
+            onChange={(e) => setIntelSearch(e.target.value)}
+            placeholder="Search agency, tier, status, or Singapore district..."
+            className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-medium text-[#0D113E] focus:bg-white focus:outline-none focus:border-[#0D113E]"
+          />
+          {intelSearch && (
+            <button
+              type="button"
+              onClick={() => setIntelSearch('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0D113E]"
+              aria-label="Clear search"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* All-Tenant Core Performance & Community Charity Stock KPIs (Filtered by Timeframe) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl border border-[#E2E8F0] p-4 shadow-card">
@@ -896,7 +950,19 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
-                {allTenantStats.rankedTenants.map((row, idx) => (
+                {allTenantStats.rankedTenants
+                  .filter((row) => {
+                    const q = intelSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    const statusLabel = row.tenant.is_active ? 'active' : 'suspended paused stopped';
+                    return (
+                      row.tenant.brand_name.toLowerCase().includes(q) ||
+                      row.tenant.slug.toLowerCase().includes(q) ||
+                      row.tenant.plan_tier.toLowerCase().includes(q) ||
+                      statusLabel.includes(q)
+                    );
+                  })
+                  .map((row, idx) => (
                   <tr key={row.tenant.id} className="hover:bg-[#F8FAFC]">
                     <td className="py-2.5 pr-2">
                       <span
