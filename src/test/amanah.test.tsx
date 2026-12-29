@@ -474,4 +474,128 @@ describe('D3 Amanah Automated Quality, Security & Domain Suite', () => {
     expect(screen.getByTestId('tenant-exists').textContent).toBe('false');
     expect(screen.getByTestId('my-orders').textContent).toBe('0');
   });
+
+  it('14. Super Admin custom cost buckets integrate into Live P&L COGS and OpEx cleanly', () => {
+    const sgOrders = SEED_STATE.orders.filter((o) => o.tenant_id === 'tenant-sg-001');
+    const sgProgrammes = SEED_STATE.programmes.filter((p) => p.tenant_id === 'tenant-sg-001');
+    const baseExpenses = (SEED_STATE.expenses || []).filter((e) => e.tenant_id === 'tenant-sg-001');
+
+    const customBuckets = [
+      {
+        id: 'custom_salaries_test',
+        label: 'Salaries & Payroll',
+        shortLabel: 'Salaries',
+        color: '#6366F1',
+        isCogs: false,
+        created_at: '2026-12-29T00:00:00Z',
+      },
+      {
+        id: 'custom_halal_cert_test',
+        label: 'Halal Cert Fee',
+        shortLabel: 'Halal Cert',
+        color: '#0EA5E9',
+        isCogs: true,
+        created_at: '2026-12-29T00:00:00Z',
+      },
+    ];
+
+    const extendedExpenses = [
+      ...baseExpenses,
+      {
+        id: 'exp-custom-sal',
+        tenant_id: 'tenant-sg-001',
+        date: '2026-12-29',
+        category: 'custom_salaries_test',
+        description: 'SEPT SALARY',
+        vendor: 'Pruthviraj Tarode',
+        amount: 300,
+        currency: 'SGD' as const,
+        payment_status: 'paid' as const,
+        created_at: '2026-12-29T00:00:00Z',
+      },
+      {
+        id: 'exp-custom-cert',
+        tenant_id: 'tenant-sg-001',
+        date: '2026-12-29',
+        category: 'custom_halal_cert_test',
+        description: 'Export halal cert',
+        vendor: 'MUIS Partner',
+        amount: 120,
+        currency: 'SGD' as const,
+        payment_status: 'paid' as const,
+        created_at: '2026-12-29T00:00:00Z',
+      },
+    ];
+
+    const basePnL = calculateLivePnL(sgOrders, baseExpenses, sgProgrammes, 'accrued', []);
+    const customPnL = calculateLivePnL(
+      sgOrders,
+      extendedExpenses,
+      sgProgrammes,
+      'accrued',
+      customBuckets
+    );
+
+    expect(customPnL.customCogsByCategory.custom_halal_cert_test).toBe(120);
+    expect(customPnL.customOpexByCategory.custom_salaries_test).toBe(300);
+    expect(customPnL.totalCogs).toBe(basePnL.totalCogs + 120);
+    expect(customPnL.totalOpex).toBe(basePnL.totalOpex + 300);
+    expect(customPnL.netProfit).toBe(basePnL.netProfit - 420);
+
+    const BucketHarness: React.FC = () => {
+      const ctx = useAmanah();
+      const buckets = ctx.state.customCostBuckets || [];
+      return (
+        <div>
+          <div data-testid="bucket-count">{buckets.length}</div>
+          <div data-testid="bucket-label">{buckets[0]?.label || ''}</div>
+          <button
+            onClick={() =>
+              ctx.addCustomCostBucket({
+                label: 'Salaries & Payroll',
+                shortLabel: 'Salaries',
+                color: '#6366F1',
+                isCogs: false,
+              })
+            }
+          >
+            Add Bucket
+          </button>
+          <button
+            onClick={() => {
+              if (buckets[0]) {
+                ctx.updateCustomCostBucket(buckets[0].id, { label: 'Staff Salaries' });
+              }
+            }}
+          >
+            Rename Bucket
+          </button>
+          <button
+            onClick={() => {
+              if (buckets[0]) ctx.deleteCustomCostBucket(buckets[0].id);
+            }}
+          >
+            Delete Bucket
+          </button>
+        </div>
+      );
+    };
+
+    render(
+      <AmanahProvider>
+        <BucketHarness />
+      </AmanahProvider>
+    );
+
+    expect(screen.getByTestId('bucket-count').textContent).toBe('0');
+    fireEvent.click(screen.getByText('Add Bucket'));
+    expect(screen.getByTestId('bucket-count').textContent).toBe('1');
+    expect(screen.getByTestId('bucket-label').textContent).toBe('Salaries & Payroll');
+
+    fireEvent.click(screen.getByText('Rename Bucket'));
+    expect(screen.getByTestId('bucket-label').textContent).toBe('Staff Salaries');
+
+    fireEvent.click(screen.getByText('Delete Bucket'));
+    expect(screen.getByTestId('bucket-count').textContent).toBe('0');
+  });
 });

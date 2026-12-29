@@ -35,6 +35,7 @@ import type {
   AuthSession,
   CertificateRecord,
   CrmLead,
+  CustomCostBucket,
   DeliveryPortion,
   ExpenseEntry,
   TierPricingConfig,
@@ -159,6 +160,9 @@ interface AmanahContextValue {
   addExpense: (input: Omit<ExpenseEntry, 'id' | 'created_at'>) => ExpenseEntry;
   updateExpense: (expenseId: string, patch: Partial<ExpenseEntry>) => void;
   deleteExpense: (expenseId: string) => void;
+  addCustomCostBucket: (input: Omit<CustomCostBucket, 'id' | 'created_at'>) => CustomCostBucket;
+  updateCustomCostBucket: (bucketId: string, patch: Partial<Omit<CustomCostBucket, 'id' | 'created_at'>>) => void;
+  deleteCustomCostBucket: (bucketId: string) => void;
 
   // Orders & Payments
   createOrder: (input: CreateOrderInput) => { ok: boolean; error?: string; order?: Order; exceptionRaised?: boolean };
@@ -1926,6 +1930,83 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }));
   };
 
+  const addCustomCostBucket = (
+    input: Omit<CustomCostBucket, 'id' | 'created_at'>
+  ): CustomCostBucket => {
+    const cleanLabel = input.label.trim();
+    const slugBase = cleanLabel
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .slice(0, 28);
+    const id = `custom_${slugBase || 'bucket'}_${Date.now().toString(36).slice(-4)}`;
+    const bucket: CustomCostBucket = {
+      id,
+      label: cleanLabel,
+      shortLabel: (input.shortLabel || cleanLabel).trim(),
+      color: input.color || '#6366F1',
+      isCogs: Boolean(input.isCogs),
+      examples: input.examples?.trim() || undefined,
+      created_at: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      customCostBuckets: [...(prev.customCostBuckets || []), bucket],
+      auditLogs: appendAudit(
+        prev,
+        'COST_BUCKET_CREATED',
+        'cost_bucket',
+        bucket.id,
+        `Created custom cost bucket "${bucket.label}" (${bucket.isCogs ? 'Direct COGS' : 'OpEx'})`,
+        null
+      ),
+    }));
+    return bucket;
+  };
+
+  const updateCustomCostBucket = (
+    bucketId: string,
+    patch: Partial<Omit<CustomCostBucket, 'id' | 'created_at'>>
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      customCostBuckets: (prev.customCostBuckets || []).map((b) =>
+        b.id === bucketId
+          ? {
+              ...b,
+              ...patch,
+              label: patch.label !== undefined ? patch.label.trim() : b.label,
+              shortLabel:
+                patch.shortLabel !== undefined ? patch.shortLabel.trim() : b.shortLabel,
+            }
+          : b
+      ),
+      auditLogs: appendAudit(
+        prev,
+        'COST_BUCKET_UPDATED',
+        'cost_bucket',
+        bucketId,
+        `Updated custom cost bucket ${bucketId}`,
+        null
+      ),
+    }));
+  };
+
+  const deleteCustomCostBucket = (bucketId: string) => {
+    setState((prev) => ({
+      ...prev,
+      customCostBuckets: (prev.customCostBuckets || []).filter((b) => b.id !== bucketId),
+      auditLogs: appendAudit(
+        prev,
+        'COST_BUCKET_DELETED',
+        'cost_bucket',
+        bucketId,
+        `Removed custom cost bucket ${bucketId}`,
+        null
+      ),
+    }));
+  };
+
   return (
     <AmanahContext.Provider
       value={{
@@ -1959,6 +2040,9 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         addExpense,
         updateExpense,
         deleteExpense,
+        addCustomCostBucket,
+        updateCustomCostBucket,
+        deleteCustomCostBucket,
         createOrder,
         updateOrderStatus,
         updateOrderParticipant,

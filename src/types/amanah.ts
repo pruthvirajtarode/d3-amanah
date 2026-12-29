@@ -434,12 +434,24 @@ export interface TierPricingConfig {
   whatsapp_pool_label: string;
 }
 
-export type ExpenseCategory =
+export type BuiltInExpenseCategory =
   | 'cogs'
   | 'marketing'
   | 'manpower'
   | 'logistics'
   | 'fixed_overhead';
+
+export type ExpenseCategory = BuiltInExpenseCategory | (string & {});
+
+export interface CustomCostBucket {
+  id: string;
+  label: string;
+  shortLabel: string;
+  color: string;
+  isCogs: boolean;
+  examples?: string;
+  created_at: string;
+}
 
 export interface ExpenseEntry {
   id: string;
@@ -479,6 +491,7 @@ export interface AmanahState {
   crmLeads?: CrmLead[];
   supportTickets?: SupportTicket[];
   expenses?: ExpenseEntry[];
+  customCostBuckets?: CustomCostBucket[];
   workflowLibrary?: WorkflowTemplate[];
   pricingConfig?: Record<PlanTier, TierPricingConfig>;
 }

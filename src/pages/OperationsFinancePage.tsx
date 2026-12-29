@@ -1,6 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   BarChart3,
   Calculator,
   Calendar,
@@ -9,10 +8,13 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
+  FolderPlus,
+  History,
   Paperclip,
   Pencil,
   Plus,
   Receipt,
+  Search,
   ShieldAlert,
   Trash2,
   TrendingUp,
@@ -42,8 +44,21 @@ import {
   calculateProgrammeUnitEconomics,
   exportToCsv,
   formatCurrency,
+  getAllExpenseCategoryMeta,
+  getExpenseCategoryMeta,
 } from '../lib/domainEngine';
-import type { ExpenseCategory, ExpenseEntry } from '../types/amanah';
+import type { CustomCostBucket, ExpenseCategory, ExpenseEntry } from '../types/amanah';
+
+const BUCKET_COLOR_PRESETS = [
+  '#6366F1',
+  '#0EA5E9',
+  '#14B8A6',
+  '#8B5CF6',
+  '#F97316',
+  '#EC4899',
+  '#334155',
+  '#84CC16',
+];
 
 type FinanceSubTab = 'pnl' | 'expenses' | 'unit_econ' | 'growth_ltv';
 
@@ -55,8 +70,19 @@ export const OperationsFinancePage: React.FC = () => {
     addExpense,
     updateExpense,
     deleteExpense,
+    addCustomCostBucket,
+    updateCustomCostBucket,
+    deleteCustomCostBucket,
     updateProgrammeDefaultCogs,
   } = useAmanah();
+
+  const isSuperAdmin = session?.role === 'd3_super_admin';
+  const customBuckets = useMemo(() => state.customCostBuckets || [], [state.customCostBuckets]);
+  const allBucketMeta = useMemo(
+    () => getAllExpenseCategoryMeta(customBuckets),
+    [customBuckets]
+  );
+  const allBucketKeys = useMemo(() => Object.keys(allBucketMeta), [allBucketMeta]);
 
   const [tab, setTab] = useState<FinanceSubTab>('pnl');
   const [basisMode, setBasisMode] = useState<'cash' | 'accrued'>('accrued');
@@ -106,6 +132,30 @@ export const OperationsFinancePage: React.FC = () => {
   const [formReceiptName, setFormReceiptName] = useState('');
   const [formReceiptUrl, setFormReceiptUrl] = useState('');
 
+  // Custom Cost Bucket creator / manager state (Super Admin only)
+  const [inlineBucketOpen, setInlineBucketOpen] = useState(false);
+  const [manageBucketsOpen, setManageBucketsOpen] = useState(false);
+  const [editingBucketId, setEditingBucketId] = useState<string | null>(null);
+  const [newBucketLabel, setNewBucketLabel] = useState('');
+  const [newBucketColor, setNewBucketColor] = useState(BUCKET_COLOR_PRESETS[0]);
+  const [newBucketIsCogs, setNewBucketIsCogs] = useState(false);
+  const [bucketError, setBucketError] = useState('');
+
+  // Vendor / Payee recall autocomplete state
+  const [vendorDropdownOpen, setVendorDropdownOpen] = useState(false);
+  const [vendorHighlightIdx, setVendorHighlightIdx] = useState(-1);
+  const vendorBoxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (vendorBoxRef.current && !vendorBoxRef.current.contains(e.target as Node)) {
+        setVendorDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
   const tenantId = activeTenant?.id || 'tenant-sg-001';
   const currency = activeTenant?.currency || 'SGD';
 
@@ -128,14 +178,78 @@ export const OperationsFinancePage: React.FC = () => {
     [state.orders, tenantId, matchesDateRange]
   );
 
+  const allExpensesSource = useMemo(
+    () => (state.expenses && state.expenses.length > 0 ? state.expenses : SEED_STATE.expenses || []),
+    [state.expenses]
+  );
+
   const tenantExpenses = useMemo(() => {
-    const source = state.expenses && state.expenses.length > 0 ? state.expenses : SEED_STATE.expenses || [];
-    return source.filter((e) => e.tenant_id === tenantId && matchesDateRange(e.date));
-  }, [state.expenses, tenantId, matchesDateRange]);
+    return allExpensesSource.filter((e) => e.tenant_id === tenantId && matchesDateRange(e.date));
+  }, [allExpensesSource, tenantId, matchesDateRange]);
+
+  // Deduplicated vendor/payee recall suggestions from past expenses + active staff names
+  const vendorSuggestions = useMemo(() => {
+    const byKey = new Map<
+      string,
+      { name: string; count: number; lastDate: string; lastCategory?: ExpenseCategory; source: 'history' | 'team' }
+    >();
+
+    for (const exp of allExpensesSource) {
+      const clean = (exp.vendor || '').trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      const existing = byKey.get(key);
+      if (existing) {
+        existing.count += 1;
+        if (exp.date >= existing.lastDate) {
+          existing.lastDate = exp.date;
+          existing.name = clean;
+          existing.lastCategory = exp.category;
+        }
+      } else {
+        byKey.set(key, {
+          name: clean,
+          count: 1,
+          lastDate: exp.date || '',
+          lastCategory: exp.category,
+          source: 'history',
+        });
+      }
+    }
+
+    for (const prof of state.profiles || []) {
+      const clean = (prof.full_name || '').trim();
+      if (!clean || !prof.is_active) continue;
+      const key = clean.toLowerCase();
+      if (!byKey.has(key)) {
+        byKey.set(key, {
+          name: clean,
+          count: 0,
+          lastDate: '',
+          lastCategory: 'manpower',
+          source: 'team',
+        });
+      }
+    }
+
+    return Array.from(byKey.values()).sort((a, b) => {
+      if (b.count !== a.count) return b.count - a.count;
+      if (b.lastDate !== a.lastDate) return b.lastDate.localeCompare(a.lastDate);
+      return a.name.localeCompare(b.name);
+    });
+  }, [allExpensesSource, state.profiles]);
+
+  const filteredVendorSuggestions = useMemo(() => {
+    const q = formVendor.trim().toLowerCase();
+    if (!q) return vendorSuggestions.slice(0, 8);
+    return vendorSuggestions
+      .filter((s) => s.name.toLowerCase().includes(q))
+      .slice(0, 8);
+  }, [vendorSuggestions, formVendor]);
 
   const pnl = useMemo(
-    () => calculateLivePnL(tenantOrders, tenantExpenses, tenantProgrammes, basisMode),
-    [tenantOrders, tenantExpenses, tenantProgrammes, basisMode]
+    () => calculateLivePnL(tenantOrders, tenantExpenses, tenantProgrammes, basisMode, customBuckets),
+    [tenantOrders, tenantExpenses, tenantProgrammes, basisMode, customBuckets]
   );
 
   const unitEconRows = useMemo(
@@ -172,9 +286,15 @@ export const OperationsFinancePage: React.FC = () => {
       { name: 'Manpower', value: pnl.opexByCategory.manpower, color: EXPENSE_CATEGORY_META.manpower.color },
       { name: 'Logistics', value: pnl.opexByCategory.logistics, color: EXPENSE_CATEGORY_META.logistics.color },
       { name: 'Fixed / Tech', value: pnl.opexByCategory.fixed_overhead, color: EXPENSE_CATEGORY_META.fixed_overhead.color },
-    ].filter((r) => r.value > 0);
-    return rows;
-  }, [pnl]);
+    ];
+    for (const [bucketId, val] of Object.entries(pnl.customOpexByCategory)) {
+      if (val > 0) {
+        const meta = getExpenseCategoryMeta(bucketId, customBuckets);
+        rows.push({ name: meta.shortLabel, value: val, color: meta.color });
+      }
+    }
+    return rows.filter((r) => r.value > 0);
+  }, [pnl, customBuckets]);
 
   const pnlBarData = useMemo(
     () => [
@@ -200,6 +320,10 @@ export const OperationsFinancePage: React.FC = () => {
     setFormStatus('paid');
     setFormReceiptName('');
     setFormReceiptUrl('');
+    setInlineBucketOpen(false);
+    setVendorDropdownOpen(false);
+    setVendorHighlightIdx(-1);
+    setBucketError('');
     setExpenseModalOpen(true);
   };
 
@@ -216,7 +340,91 @@ export const OperationsFinancePage: React.FC = () => {
     setFormStatus(exp.payment_status);
     setFormReceiptName(exp.receipt_name || '');
     setFormReceiptUrl(exp.receipt_url || '');
+    setInlineBucketOpen(false);
+    setVendorDropdownOpen(false);
+    setVendorHighlightIdx(-1);
+    setBucketError('');
     setExpenseModalOpen(true);
+  };
+
+  const resetBucketForm = () => {
+    setEditingBucketId(null);
+    setNewBucketLabel('');
+    setNewBucketColor(BUCKET_COLOR_PRESETS[customBuckets.length % BUCKET_COLOR_PRESETS.length]);
+    setNewBucketIsCogs(false);
+    setBucketError('');
+  };
+
+  const handleCreateInlineBucket = () => {
+    const label = newBucketLabel.trim();
+    if (!label) {
+      setBucketError('Enter a cost bucket name first.');
+      return;
+    }
+    const dup = Object.values(allBucketMeta).some(
+      (b) => b.label.toLowerCase() === label.toLowerCase() || b.shortLabel.toLowerCase() === label.toLowerCase()
+    );
+    if (dup) {
+      setBucketError('A cost bucket with this name already exists.');
+      return;
+    }
+    const created = addCustomCostBucket({
+      label,
+      shortLabel: label.length > 18 ? label.slice(0, 18).trim() : label,
+      color: newBucketColor,
+      isCogs: newBucketIsCogs,
+    });
+    setFormCategory(created.id);
+    resetBucketForm();
+    setInlineBucketOpen(false);
+  };
+
+  const handleSaveManagedBucket = (e: React.FormEvent) => {
+    e.preventDefault();
+    const label = newBucketLabel.trim();
+    if (!label) {
+      setBucketError('Enter a cost bucket name.');
+      return;
+    }
+    const dup = Object.entries(allBucketMeta).some(
+      ([id, b]) =>
+        id !== editingBucketId &&
+        (b.label.toLowerCase() === label.toLowerCase() || b.shortLabel.toLowerCase() === label.toLowerCase())
+    );
+    if (dup) {
+      setBucketError('A cost bucket with this name already exists.');
+      return;
+    }
+    if (editingBucketId) {
+      updateCustomCostBucket(editingBucketId, {
+        label,
+        shortLabel: label.length > 18 ? label.slice(0, 18).trim() : label,
+        color: newBucketColor,
+        isCogs: newBucketIsCogs,
+      });
+    } else {
+      addCustomCostBucket({
+        label,
+        shortLabel: label.length > 18 ? label.slice(0, 18).trim() : label,
+        color: newBucketColor,
+        isCogs: newBucketIsCogs,
+      });
+    }
+    resetBucketForm();
+  };
+
+  const startEditCustomBucket = (bucket: CustomCostBucket) => {
+    setEditingBucketId(bucket.id);
+    setNewBucketLabel(bucket.label);
+    setNewBucketColor(bucket.color);
+    setNewBucketIsCogs(bucket.isCogs);
+    setBucketError('');
+  };
+
+  const handleSelectVendor = (name: string) => {
+    setFormVendor(name);
+    setVendorDropdownOpen(false);
+    setVendorHighlightIdx(-1);
   };
 
   const handleReceiptFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -260,6 +468,10 @@ export const OperationsFinancePage: React.FC = () => {
   };
 
   const handleExportPnLCsv = () => {
+    const customOpexRows = Object.entries(pnl.customOpexByCategory).map(([id, val]) => {
+      const meta = getExpenseCategoryMeta(id, customBuckets);
+      return [`Less: ${meta.label}`, basisMode.toUpperCase(), (-val).toFixed(2), 'Custom OpEx bucket'];
+    });
     exportToCsv(
       `d3-amanah-pnl-${basisMode}-${new Date().toISOString().slice(0, 10)}.csv`,
       ['Line Item', 'Basis', 'Amount', 'Margin / Notes'],
@@ -271,6 +483,7 @@ export const OperationsFinancePage: React.FC = () => {
         ['Less: Manpower & Admin', basisMode.toUpperCase(), (-pnl.opexByCategory.manpower).toFixed(2), 'Packers, staff, ground reps'],
         ['Less: Logistics & Delivery', basisMode.toUpperCase(), (-pnl.opexByCategory.logistics).toFixed(2), 'Chilled vans, 3PL riders'],
         ['Less: Fixed / Tech Overhead', basisMode.toUpperCase(), (-pnl.opexByCategory.fixed_overhead).toFixed(2), 'Platform, gateway, storage'],
+        ...customOpexRows,
         ['Net Profit (EBITDA)', basisMode.toUpperCase(), pnl.netProfit.toFixed(2), `${pnl.netMarginPct}% Net Margin`],
         ['Pending Supplier Payables', 'MEMO', pnl.pendingPayables.toFixed(2), 'Owed to overseas farms / vendors'],
       ]
@@ -294,6 +507,12 @@ export const OperationsFinancePage: React.FC = () => {
 
     doc.setTextColor(15, 23, 42);
     doc.setFontSize(11);
+    const customPdfLines: Array<[string, string, boolean]> = Object.entries(pnl.customOpexByCategory)
+      .filter(([, val]) => val > 0)
+      .map(([id, val]) => {
+        const meta = getExpenseCategoryMeta(id, customBuckets);
+        return [`Less: ${meta.label}`, `(${formatCurrency(val, currency)})`, false];
+      });
     const lines: Array<[string, string, boolean]> = [
       ['Gross Revenue (Confirmed Orders)', formatCurrency(pnl.grossRevenue, currency), true],
       ['Less: Direct COGS (Livestock, Slaughter, Freight)', `(${formatCurrency(pnl.totalCogs, currency)})`, false],
@@ -302,6 +521,7 @@ export const OperationsFinancePage: React.FC = () => {
       ['Less: Manpower & Admin', `(${formatCurrency(pnl.opexByCategory.manpower, currency)})`, false],
       ['Less: Logistics & Cold-Chain Delivery', `(${formatCurrency(pnl.opexByCategory.logistics, currency)})`, false],
       ['Less: Fixed / Tech Overhead', `(${formatCurrency(pnl.opexByCategory.fixed_overhead, currency)})`, false],
+      ...customPdfLines,
       [`Net Profit / EBITDA (${pnl.netMarginPct}% Net Margin)`, formatCurrency(pnl.netProfit, currency), true],
       ['Memo: Pending Supplier Payables (Accrued Liability)', formatCurrency(pnl.pendingPayables, currency), false],
     ];
@@ -366,7 +586,7 @@ export const OperationsFinancePage: React.FC = () => {
   return (
     <AdminLayout
       title="Operations & Finance"
-      subtitle="Live P&L, 5-Bucket Costing Ledger, Programme Unit Economics & Net New CAC / LTV"
+      subtitle={`Live P&L, ${allBucketKeys.length}-Bucket Costing Ledger, Programme Unit Economics & Net New CAC / LTV`}
     >
       <div className="space-y-6">
         {/* Top Sub-Tab Switcher + Cash/Accrued Global Toggle */}
@@ -565,7 +785,9 @@ export const OperationsFinancePage: React.FC = () => {
                   {formatCurrency(pnl.totalOpex, currency)}
                 </div>
                 <div className="text-xs text-slate-500 mt-1.5">
-                  Marketing + Manpower + Logistics + Fixed
+                  {Object.keys(pnl.customOpexByCategory).length > 0
+                    ? 'Marketing, Manpower, Logistics, Fixed & Custom'
+                    : 'Marketing + Manpower + Logistics + Fixed'}
                 </div>
               </div>
 
@@ -650,6 +872,23 @@ export const OperationsFinancePage: React.FC = () => {
                     <span>Less: Fixed / Tech Overhead</span>
                     <span className="font-mono-code">({formatCurrency(pnl.opexByCategory.fixed_overhead, currency)})</span>
                   </div>
+                  {Object.entries(pnl.customOpexByCategory)
+                    .filter(([, val]) => val > 0)
+                    .map(([bucketId, val]) => {
+                      const meta = getExpenseCategoryMeta(bucketId, customBuckets);
+                      return (
+                        <div key={bucketId} className="py-2 flex items-center justify-between text-slate-600 pl-3">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: meta.color }}
+                            />
+                            <span>Less: {meta.label}</span>
+                          </span>
+                          <span className="font-mono-code">({formatCurrency(val, currency)})</span>
+                        </div>
+                      );
+                    })}
                   <div
                     className={`py-3.5 flex items-center justify-between font-extrabold text-sm px-3 rounded-xl mt-2 ${
                       pnl.netProfit >= 0
@@ -726,37 +965,59 @@ export const OperationsFinancePage: React.FC = () => {
         {/* ==================== TAB 2: EXPENSES & COSTING LEDGER ==================== */}
         {tab === 'expenses' && (
           <div className="space-y-6">
-            {/* Category Filter Pills */}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setCategoryFilter('all')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                  categoryFilter === 'all'
-                    ? 'bg-[#0D113E] text-white border-[#0D113E]'
-                    : 'bg-white text-slate-600 border-[#E2E8F0] hover:bg-[#F4F6FB]'
-                }`}
-              >
-                All Buckets ({tenantExpenses.length})
-              </button>
-              {(Object.keys(EXPENSE_CATEGORY_META) as ExpenseCategory[]).map((cat) => {
-                const meta = EXPENSE_CATEGORY_META[cat];
-                const count = tenantExpenses.filter((e) => e.category === cat).length;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCategoryFilter(cat)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                      categoryFilter === cat
-                        ? 'bg-[#0D113E] text-white border-[#0D113E]'
-                        : 'bg-white text-slate-600 border-[#E2E8F0] hover:bg-[#F4F6FB]'
-                    }`}
-                  >
-                    {meta.shortLabel} ({count})
-                  </button>
-                );
-              })}
+            {/* Category Filter Pills + Super Admin Manage Buckets */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCategoryFilter('all')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                    categoryFilter === 'all'
+                      ? 'bg-[#0D113E] text-white border-[#0D113E]'
+                      : 'bg-white text-slate-600 border-[#E2E8F0] hover:bg-[#F4F6FB]'
+                  }`}
+                >
+                  All Buckets ({tenantExpenses.length})
+                </button>
+                {allBucketKeys.map((cat) => {
+                  const meta = allBucketMeta[cat];
+                  const count = tenantExpenses.filter((e) => e.category === cat).length;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setCategoryFilter(cat)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                        categoryFilter === cat
+                          ? 'bg-[#0D113E] text-white border-[#0D113E]'
+                          : 'bg-white text-slate-600 border-[#E2E8F0] hover:bg-[#F4F6FB]'
+                      }`}
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: meta.color }}
+                      />
+                      <span>
+                        {meta.shortLabel} ({count})
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetBucketForm();
+                    setManageBucketsOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F4F6FB] border border-[#CBD5E1] text-xs font-semibold text-[#0D113E] shadow-xs transition-colors"
+                >
+                  <FolderPlus className="w-3.5 h-3.5 text-[#0D113E]" />
+                  <span>Manage Cost Buckets</span>
+                </button>
+              )}
             </div>
 
             {/* Expense Ledger Table */}
@@ -775,7 +1036,7 @@ export const OperationsFinancePage: React.FC = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredExpenses.map((exp) => {
-                      const meta = EXPENSE_CATEGORY_META[exp.category];
+                      const meta = getExpenseCategoryMeta(exp.category, customBuckets);
                       const prog = tenantProgrammes.find((p) => p.id === exp.programme_id);
                       return (
                         <tr key={exp.id} className="hover:bg-[#F8FAFC]">
@@ -1163,22 +1424,29 @@ export const OperationsFinancePage: React.FC = () => {
 
       {/* ==================== ADD / EDIT EXPENSE MODAL ==================== */}
       {expenseModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0D113E]/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-lg overflow-hidden">
-            <div className="px-5 py-4 bg-[#0D113E] text-white flex items-center justify-between">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0D113E]/60 backdrop-blur-xs"
+          onClick={() => setExpenseModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 px-5 py-4 bg-[#0D113E] text-white flex items-center justify-between">
               <h3 className="font-heading font-bold text-sm">
                 {editingExpenseId ? 'Edit Expense Entry' : 'Log Expense / Supplier Cost'}
               </h3>
               <button
                 type="button"
                 onClick={() => setExpenseModalOpen(false)}
+                aria-label="Close modal"
                 className="p-1 rounded-lg hover:bg-white/15"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={handleSaveExpense} className="p-5 space-y-3.5 text-xs">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Date</label>
                   <input
@@ -1186,24 +1454,100 @@ export const OperationsFinancePage: React.FC = () => {
                     required
                     value={formDate}
                     onChange={(e) => setFormDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]"
+                    style={{ colorScheme: 'light' }}
+                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] cursor-pointer"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Cost Bucket</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-semibold text-slate-700">Cost Bucket</label>
+                    {isSuperAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          resetBucketForm();
+                          setInlineBucketOpen((v) => !v);
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0D113E] hover:text-blue-700"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>{inlineBucketOpen ? 'Close' : 'Add Bucket'}</span>
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={formCategory}
                     onChange={(e) => setFormCategory(e.target.value as ExpenseCategory)}
                     className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]"
                   >
-                    {(Object.keys(EXPENSE_CATEGORY_META) as ExpenseCategory[]).map((cat) => (
+                    {allBucketKeys.map((cat) => (
                       <option key={cat} value={cat}>
-                        {EXPENSE_CATEGORY_META[cat].label}
+                        {allBucketMeta[cat].label}
+                        {allBucketMeta[cat].isCustom ? ' (Custom)' : ''}
                       </option>
                     ))}
                   </select>
                 </div>
               </div>
+
+              {isSuperAdmin && inlineBucketOpen && (
+                <div className="p-3.5 rounded-xl bg-[#F4F6FB] border border-[#CBD5E1] space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#0D113E]">
+                      New Custom Cost Bucket (Super Admin)
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      value={newBucketLabel}
+                      onChange={(e) => {
+                        setNewBucketLabel(e.target.value);
+                        setBucketError('');
+                      }}
+                      placeholder="e.g. Salaries & Payroll"
+                      className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] bg-white text-xs text-[#0D113E]"
+                    />
+                    <select
+                      value={newBucketIsCogs ? 'cogs' : 'opex'}
+                      onChange={(e) => setNewBucketIsCogs(e.target.value === 'cogs')}
+                      className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] bg-white text-xs text-[#0D113E]"
+                    >
+                      <option value="opex">Operating Expense (OpEx)</option>
+                      <option value="cogs">Direct COGS (Deducts from Gross Profit)</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-semibold text-slate-500 mr-1">Badge:</span>
+                      {BUCKET_COLOR_PRESETS.map((hex) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          onClick={() => setNewBucketColor(hex)}
+                          aria-label={`Select colour ${hex}`}
+                          className={`w-5 h-5 rounded-full border-2 transition-transform ${
+                            newBucketColor === hex
+                              ? 'border-[#0D113E] scale-110'
+                              : 'border-white'
+                          }`}
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCreateInlineBucket}
+                      className="px-3 py-1.5 rounded-lg bg-[#0D113E] hover:bg-[#151B54] text-[#F5C518] text-[11px] font-bold"
+                    >
+                      Create &amp; Select
+                    </button>
+                  </div>
+                  {bucketError && (
+                    <div className="text-[11px] font-semibold text-rose-600">{bucketError}</div>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
@@ -1235,17 +1579,103 @@ export const OperationsFinancePage: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Vendor / Payee</label>
-                  <input
-                    type="text"
-                    required
-                    value={formVendor}
-                    onChange={(e) => setFormVendor(e.target.value)}
-                    placeholder="e.g. Perth Halal Exports"
-                    className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]"
-                  />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div ref={vendorBoxRef} className="relative">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-semibold text-slate-700">Vendor / Payee</label>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-400">
+                      <History className="w-2.5 h-2.5" />
+                      <span>Recall enabled</span>
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      required
+                      autoComplete="off"
+                      value={formVendor}
+                      onFocus={() => setVendorDropdownOpen(true)}
+                      onChange={(e) => {
+                        setFormVendor(e.target.value);
+                        setVendorDropdownOpen(true);
+                        setVendorHighlightIdx(-1);
+                      }}
+                      onKeyDown={(e) => {
+                        if (!vendorDropdownOpen && e.key === 'ArrowDown') {
+                          setVendorDropdownOpen(true);
+                          return;
+                        }
+                        if (e.key === 'Escape') {
+                          setVendorDropdownOpen(false);
+                        } else if (e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          setVendorHighlightIdx((i) =>
+                            Math.min(i + 1, filteredVendorSuggestions.length - 1)
+                          );
+                        } else if (e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          setVendorHighlightIdx((i) => Math.max(i - 1, -1));
+                        } else if (e.key === 'Enter' && vendorDropdownOpen && vendorHighlightIdx >= 0) {
+                          e.preventDefault();
+                          const pick = filteredVendorSuggestions[vendorHighlightIdx];
+                          if (pick) handleSelectVendor(pick.name);
+                        }
+                      }}
+                      placeholder="Search past vendor or type new..."
+                      className="w-full pl-8 pr-7 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0D113E]/15"
+                    />
+                    {formVendor && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormVendor('');
+                          setVendorDropdownOpen(true);
+                        }}
+                        aria-label="Clear vendor"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+
+                  {vendorDropdownOpen && filteredVendorSuggestions.length > 0 && (
+                    <div className="absolute z-20 left-0 right-0 mt-1 rounded-xl bg-white border border-[#CBD5E1] shadow-xl overflow-hidden max-h-48 overflow-y-auto">
+                      <div className="px-2.5 py-1.5 bg-[#F8FAFC] border-b border-[#E2E8F0] text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Previously Used Vendors &amp; Team
+                      </div>
+                      {filteredVendorSuggestions.map((item, idx) => (
+                        <button
+                          key={item.name}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            handleSelectVendor(item.name);
+                          }}
+                          onMouseEnter={() => setVendorHighlightIdx(idx)}
+                          className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-xs transition-colors ${
+                            idx === vendorHighlightIdx
+                              ? 'bg-[#0D113E] text-white'
+                              : 'hover:bg-[#F4F6FB] text-[#0D113E]'
+                          }`}
+                        >
+                          <span className="font-semibold truncate">{item.name}</span>
+                          <span
+                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${
+                              idx === vendorHighlightIdx
+                                ? 'bg-white/20 text-[#F5C518]'
+                                : item.source === 'history'
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : 'bg-blue-50 text-blue-700 border border-blue-200'
+                            }`}
+                          >
+                            {item.source === 'history' ? `${item.count}x` : 'Team'}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
@@ -1315,7 +1745,6 @@ export const OperationsFinancePage: React.FC = () => {
                 />
                 {formReceiptName && (
                   <div className="text-[11px] text-emerald-700 mt-1 flex items-center gap-1">
-                    <AlertTriangle className="w-3 h-3 hidden" />
                     <Paperclip className="w-3 h-3" />
                     <span>Attached: {formReceiptName}</span>
                   </div>
@@ -1338,6 +1767,184 @@ export const OperationsFinancePage: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MANAGE CUSTOM COST BUCKETS MODAL (SUPER ADMIN) ==================== */}
+      {isSuperAdmin && manageBucketsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0D113E]/60 backdrop-blur-xs"
+          onClick={() => setManageBucketsOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 px-5 py-4 bg-[#0D113E] text-white flex items-center justify-between">
+              <div>
+                <h3 className="font-heading font-bold text-sm">Manage Cost Buckets</h3>
+                <p className="text-[11px] text-white/70">
+                  Add, edit, or remove custom buckets for Live P&amp;L and Costing Ledger
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManageBucketsOpen(false)}
+                aria-label="Close modal"
+                className="p-1 rounded-lg hover:bg-white/15"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-5 text-xs">
+              <form
+                onSubmit={handleSaveManagedBucket}
+                className="p-4 rounded-xl bg-[#F4F6FB] border border-[#CBD5E1] space-y-3"
+              >
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#0D113E]">
+                  {editingBucketId ? 'Edit Custom Bucket' : 'Create New Cost Bucket'}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    value={newBucketLabel}
+                    onChange={(e) => {
+                      setNewBucketLabel(e.target.value);
+                      setBucketError('');
+                    }}
+                    placeholder="e.g. Salaries & Payroll"
+                    className="px-3 py-2 rounded-xl border border-[#CBD5E1] bg-white text-[#0D113E]"
+                  />
+                  <select
+                    value={newBucketIsCogs ? 'cogs' : 'opex'}
+                    onChange={(e) => setNewBucketIsCogs(e.target.value === 'cogs')}
+                    className="px-3 py-2 rounded-xl border border-[#CBD5E1] bg-white text-[#0D113E]"
+                  >
+                    <option value="opex">Operating Expense (OpEx)</option>
+                    <option value="cogs">Direct COGS (Above Gross Profit)</option>
+                  </select>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] font-semibold text-slate-500 mr-1">Colour:</span>
+                    {BUCKET_COLOR_PRESETS.map((hex) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        onClick={() => setNewBucketColor(hex)}
+                        aria-label={`Select colour ${hex}`}
+                        className={`w-5 h-5 rounded-full border-2 transition-transform ${
+                          newBucketColor === hex ? 'border-[#0D113E] scale-110' : 'border-white'
+                        }`}
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {editingBucketId && (
+                      <button
+                        type="button"
+                        onClick={resetBucketForm}
+                        className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] bg-white text-slate-600 font-semibold"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      className="px-3.5 py-1.5 rounded-lg bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] font-bold"
+                    >
+                      {editingBucketId ? 'Save Bucket' : 'Add Bucket'}
+                    </button>
+                  </div>
+                </div>
+                {bucketError && (
+                  <div className="text-[11px] font-semibold text-rose-600">{bucketError}</div>
+                )}
+              </form>
+
+              <div className="space-y-2">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Custom Buckets ({customBuckets.length})
+                </div>
+                {customBuckets.length === 0 ? (
+                  <div className="p-4 rounded-xl border border-dashed border-[#CBD5E1] text-center text-slate-500">
+                    No custom cost buckets added yet. Create one above (e.g. Salaries &amp; Payroll, Software Tools, Office Rent).
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 rounded-xl border border-[#E2E8F0] overflow-hidden">
+                    {customBuckets.map((b) => (
+                      <div key={b.id} className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className="w-3 h-3 rounded-full shrink-0"
+                            style={{ backgroundColor: b.color }}
+                          />
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[#0D113E] truncate">{b.label}</div>
+                            <div className="text-[10px] text-slate-500">
+                              {b.isCogs ? 'Direct COGS (reduces Gross Profit)' : 'Operating Expense (OpEx)'}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => startEditCustomBucket(b)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-[#0D113E] hover:bg-slate-100"
+                            title="Edit bucket"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteCustomCostBucket(b.id);
+                              if (categoryFilter === b.id) setCategoryFilter('all');
+                              if (editingBucketId === b.id) resetBucketForm();
+                            }}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            title="Delete bucket"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Core Built-In Buckets (Locked)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {(Object.keys(EXPENSE_CATEGORY_META) as Array<keyof typeof EXPENSE_CATEGORY_META>).map((k) => {
+                    const meta = EXPENSE_CATEGORY_META[k];
+                    return (
+                      <div
+                        key={k}
+                        className="px-3 py-2 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center gap-2"
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: meta.color }}
+                        />
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[#0D113E] truncate">{meta.label}</div>
+                          <div className="text-[10px] text-slate-400">
+                            {meta.isCogs ? 'Direct COGS' : 'OpEx'}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

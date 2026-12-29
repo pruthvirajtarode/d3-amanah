@@ -1,5 +1,7 @@
 import type {
+  BuiltInExpenseCategory,
   Currency,
+  CustomCostBucket,
   DeliveryPortion,
   DeliveryZone,
   ExceptionRecord,
@@ -706,16 +708,31 @@ export function calculateCommunityCharityStock(
 // OPERATIONS & FINANCE ENGINE: LIVE P&L, UNIT ECONOMICS, CAC/LTV & DISCOUNTS
 // ============================================================================
 
-export const EXPENSE_CATEGORY_META: Record<
-  ExpenseCategory,
-  { label: string; shortLabel: string; examples: string; color: string; isCogs: boolean }
-> = {
+export interface ExpenseBucketMeta {
+  label: string;
+  shortLabel: string;
+  examples: string;
+  color: string;
+  isCogs: boolean;
+  isCustom?: boolean;
+}
+
+export const BUILT_IN_EXPENSE_KEYS: BuiltInExpenseCategory[] = [
+  'cogs',
+  'marketing',
+  'manpower',
+  'logistics',
+  'fixed_overhead',
+];
+
+export const EXPENSE_CATEGORY_META: Record<BuiltInExpenseCategory, ExpenseBucketMeta> = {
   cogs: {
     label: 'COGS (Direct Fulfilment)',
     shortLabel: 'Direct COGS',
     examples: 'Livestock purchase, slaughter fees, abattoir charges, cold-chain air freight, halal cert',
     color: '#0D113E',
     isCogs: true,
+    isCustom: false,
   },
   marketing: {
     label: 'Marketing & Acquisition',
@@ -723,6 +740,7 @@ export const EXPENSE_CATEGORY_META: Record<
     examples: 'Meta/TikTok/Google ads, influencer or ustaz sponsorships, printed flyers, booth rentals',
     color: '#E93A7D',
     isCogs: false,
+    isCustom: false,
   },
   manpower: {
     label: 'Manpower & Admin',
@@ -730,6 +748,7 @@ export const EXPENSE_CATEGORY_META: Record<
     examples: 'Part-time packers, customer service staff, overseas ground reps, volunteer allowances',
     color: '#2563EB',
     isCogs: false,
+    isCustom: false,
   },
   logistics: {
     label: 'Logistics & Delivery',
@@ -737,6 +756,7 @@ export const EXPENSE_CATEGORY_META: Record<
     examples: 'Chilled delivery vans, Lalamove/3PL riders, cooler boxes, ice packs, packaging',
     color: '#F59E0B',
     isCogs: false,
+    isCustom: false,
   },
   fixed_overhead: {
     label: 'Fixed / Tech Overhead',
@@ -744,8 +764,42 @@ export const EXPENSE_CATEGORY_META: Record<
     examples: 'D3 Amanah subscription, payment gateway fees, WhatsApp API credits, storage rental',
     color: '#10B981',
     isCogs: false,
+    isCustom: false,
   },
 };
+
+export function getAllExpenseCategoryMeta(
+  customBuckets?: CustomCostBucket[]
+): Record<string, ExpenseBucketMeta> {
+  const merged: Record<string, ExpenseBucketMeta> = { ...EXPENSE_CATEGORY_META };
+  for (const bucket of customBuckets || []) {
+    merged[bucket.id] = {
+      label: bucket.label,
+      shortLabel: bucket.shortLabel || bucket.label,
+      examples: bucket.examples || 'Custom Super Admin cost bucket',
+      color: bucket.color || '#6366F1',
+      isCogs: Boolean(bucket.isCogs),
+      isCustom: true,
+    };
+  }
+  return merged;
+}
+
+export function getExpenseCategoryMeta(
+  category: ExpenseCategory,
+  customBuckets?: CustomCostBucket[]
+): ExpenseBucketMeta {
+  const all = getAllExpenseCategoryMeta(customBuckets);
+  if (all[category]) return all[category];
+  return {
+    label: String(category).replace(/_/g, ' '),
+    shortLabel: String(category).replace(/_/g, ' '),
+    examples: 'Custom archived cost bucket',
+    color: '#64748B',
+    isCogs: false,
+    isCustom: true,
+  };
+}
 
 export function getEffectiveTenantMrr(tenant: Pick<Tenant, 'monthly_fee_sgd' | 'monthly_discount_pct'>): {
   listMrr: number;
@@ -774,6 +828,8 @@ export interface LivePnLSummary {
     logistics: number;
     fixed_overhead: number;
   };
+  customOpexByCategory: Record<string, number>;
+  customCogsByCategory: Record<string, number>;
   totalOpex: number;
   netProfit: number;
   netMarginPct: number;
@@ -785,7 +841,8 @@ export function calculateLivePnL(
   orders: Order[],
   expenses: ExpenseEntry[],
   programmes: Programme[],
-  mode: 'cash' | 'accrued'
+  mode: 'cash' | 'accrued',
+  customBuckets?: CustomCostBucket[]
 ): LivePnLSummary {
   const validOrders = orders.filter((o) => o.status !== 'cancelled' && o.status !== 'refunded');
   const grossRevenue = validOrders.reduce(
@@ -803,13 +860,26 @@ export function calculateLivePnL(
   const activeExpenses =
     mode === 'cash' ? expenses.filter((e) => e.payment_status === 'paid') : expenses;
 
+  const builtInSet = new Set<string>(BUILT_IN_EXPENSE_KEYS);
+  const cogsCategories = new Set<string>(['cogs']);
+  for (const bucket of customBuckets || []) {
+    if (bucket.isCogs) cogsCategories.add(bucket.id);
+  }
+
   const manualCogs = activeExpenses
-    .filter((e) => e.category === 'cogs')
+    .filter((e) => cogsCategories.has(e.category))
     .reduce((sum, e) => sum + e.amount, 0);
+
+  const customCogsByCategory: Record<string, number> = {};
+  for (const e of activeExpenses) {
+    if (e.category !== 'cogs' && cogsCategories.has(e.category)) {
+      customCogsByCategory[e.category] = (customCogsByCategory[e.category] || 0) + e.amount;
+    }
+  }
 
   // Auto-calculate default COGS only for programmes that have default_cogs_per_head AND no manual COGS logged
   const programmesWithManualCogs = new Set(
-    expenses.filter((e) => e.category === 'cogs' && e.programme_id).map((e) => e.programme_id!)
+    expenses.filter((e) => cogsCategories.has(e.category) && e.programme_id).map((e) => e.programme_id!)
   );
   let autoDefaultCogs = 0;
   for (const ord of validOrders) {
@@ -833,11 +903,22 @@ export function calculateLivePnL(
     logistics: sumCat('logistics'),
     fixed_overhead: sumCat('fixed_overhead'),
   };
+
+  const customOpexByCategory: Record<string, number> = {};
+  let customOpexTotal = 0;
+  for (const e of activeExpenses) {
+    if (!builtInSet.has(e.category) && !cogsCategories.has(e.category)) {
+      customOpexByCategory[e.category] = (customOpexByCategory[e.category] || 0) + e.amount;
+      customOpexTotal += e.amount;
+    }
+  }
+
   const totalOpex =
     opexByCategory.marketing +
     opexByCategory.manpower +
     opexByCategory.logistics +
-    opexByCategory.fixed_overhead;
+    opexByCategory.fixed_overhead +
+    customOpexTotal;
 
   const netProfit = grossProfit - totalOpex;
   const netMarginPct = grossRevenue > 0 ? Number(((netProfit / grossRevenue) * 100).toFixed(1)) : 0;
@@ -851,6 +932,8 @@ export function calculateLivePnL(
     grossProfit,
     grossMarginPct,
     opexByCategory,
+    customOpexByCategory,
+    customCogsByCategory,
     totalOpex,
     netProfit,
     netMarginPct,

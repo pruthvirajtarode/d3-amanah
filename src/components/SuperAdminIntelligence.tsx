@@ -414,7 +414,13 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
   const platformFinancialIntel = useMemo(() => {
     const allExpenses =
       state.expenses && state.expenses.length > 0 ? state.expenses : SEED_STATE.expenses || [];
-    const pnl = calculateLivePnL(state.orders, allExpenses, programmes, 'accrued');
+    const pnl = calculateLivePnL(
+      state.orders,
+      allExpenses,
+      programmes,
+      'accrued',
+      state.customCostBuckets
+    );
     const growth = calculateCustomerGrowthMetrics(
       state.orders,
       allExpenses,
@@ -427,7 +433,7 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
     const totalDiscountGiven = listMrrTotal - netMrrTotal;
     const discountedCount = activeTenants.filter((t) => (t.monthly_discount_pct || 0) > 0).length;
     return { pnl, growth, listMrrTotal, netMrrTotal, totalDiscountGiven, discountedCount };
-  }, [state.orders, state.expenses, programmes, tenants]);
+  }, [state.orders, state.expenses, state.customCostBuckets, programmes, tenants]);
   const [mapStyle, setMapStyle] = useState<'subzones' | 'heatmap'>('subzones');
   const [mapZoom, setMapZoom] = useState<number>(1);
   const [mapPan, setMapPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
