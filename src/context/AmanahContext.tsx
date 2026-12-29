@@ -297,29 +297,46 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     isSupabaseConfigured ? 'connecting' : 'offline_demo'
   );
   const cloudHydratedRef = useRef(false);
+  const skipNextPushRef = useRef(false);
+  const pendingPushRef = useRef(false);
 
-  // Hydrate live state from Supabase when configured
+  // Hydrate live state from Supabase on mount and whenever the tab regains focus
   useEffect(() => {
     if (!isSupabaseConfigured) {
       cloudHydratedRef.current = true;
       return;
     }
     let cancelled = false;
-    fetchCloudState().then(({ status, state: remoteState }) => {
-      if (cancelled) return;
-      setCloudStatus(status);
-      if (remoteState) {
-        setState(hydrateTenants(remoteState));
-      } else if (status === 'synced') {
-        // Seed initial snapshot into fresh Supabase table
-        pushCloudState(state).then((nextStatus) => {
-          if (!cancelled) setCloudStatus(nextStatus);
-        });
+    const syncFromCloud = (allowSeed: boolean) => {
+      if (!allowSeed && pendingPushRef.current) return;
+      fetchCloudState().then(({ status, state: remoteState }) => {
+        if (cancelled) return;
+        if (!allowSeed && pendingPushRef.current) return;
+        setCloudStatus(status);
+        if (remoteState) {
+          skipNextPushRef.current = true;
+          setState(hydrateTenants(remoteState));
+        } else if (allowSeed && status === 'synced') {
+          // Seed initial snapshot into fresh Supabase table
+          pushCloudState(state).then((nextStatus) => {
+            if (!cancelled) setCloudStatus(nextStatus);
+          });
+        }
+        cloudHydratedRef.current = true;
+      });
+    };
+    syncFromCloud(true);
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') {
+        syncFromCloud(false);
       }
-      cloudHydratedRef.current = true;
-    });
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
     return () => {
       cancelled = true;
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -332,8 +349,16 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     if (!isSupabaseConfigured || !cloudHydratedRef.current) return;
+    if (skipNextPushRef.current) {
+      skipNextPushRef.current = false;
+      return;
+    }
+    pendingPushRef.current = true;
     const timer = setTimeout(() => {
-      pushCloudState(state).then((status) => setCloudStatus(status));
+      pushCloudState(state).then((status) => {
+        pendingPushRef.current = false;
+        setCloudStatus(status);
+      });
     }, 600);
     return () => clearTimeout(timer);
   }, [state]);
@@ -659,7 +684,17 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         exceptions: prev.exceptions.filter((ex) => ex.tenant_id !== tenantId),
         pastDonors: (prev.pastDonors || []).filter((pd) => pd.tenant_id !== tenantId),
         supportTickets: (prev.supportTickets || []).filter((st) => st.tenant_id !== tenantId),
-        expenses: (prev.expenses || []).filter((ex) => ex.tenant_id !== tenantId),
+        // Preserve financial history safely in Super Admin Trash instead of hard-wiping
+        expenses: (prev.expenses || []).map((ex) =>
+          ex.tenant_id === tenantId
+            ? {
+                ...ex,
+                tenant_id: SUPER_ADMIN_FINANCE_SCOPE,
+                programme_id: undefined,
+                deleted_at: ex.deleted_at || new Date().toISOString(),
+              }
+            : ex
+        ),
         auditLogs: appendAudit(
           prev,
           'TENANT_PERMANENTLY_DELETED',
