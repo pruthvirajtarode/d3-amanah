@@ -445,6 +445,7 @@ export type ExpenseCategory = BuiltInExpenseCategory | (string & {});
 
 export interface CustomCostBucket {
   id: string;
+  tenant_id?: string;
   label: string;
   shortLabel: string;
   color: string;
@@ -466,6 +467,7 @@ export interface ExpenseEntry {
   fx_rate?: number;
   fx_currency?: string;
   payment_status: 'paid' | 'pending_payable';
+  is_recurring?: boolean;
   receipt_name?: string;
   receipt_url?: string;
   created_at: string;

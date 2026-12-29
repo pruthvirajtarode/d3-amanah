@@ -7,7 +7,9 @@ import { SEED_STATE } from '../data/seedData';
 import {
   buildInstallmentSchedule,
   calculateCustomerGrowthMetrics,
+  SUPER_ADMIN_FINANCE_SCOPE,
   calculateLivePnL,
+  getScopedCustomCostBuckets,
   calculateOrderTotal,
   calculateProgrammeUnitEconomics,
   detectParticipantConflict,
@@ -597,5 +599,44 @@ describe('D3 Amanah Automated Quality, Security & Domain Suite', () => {
 
     fireEvent.click(screen.getByText('Delete Bucket'));
     expect(screen.getByTestId('bucket-count').textContent).toBe('0');
+  });
+
+  it('15. Strictly isolates Super Admin custom cost buckets from Agency sub-accounts', () => {
+    const mixedBuckets = [
+      {
+        id: 'legacy_aigms',
+        label: 'AIGMS PROJECT',
+        shortLabel: 'AIGMS',
+        color: '#6366F1',
+        isCogs: false,
+        created_at: '2026-12-29T00:00:00Z',
+      },
+      {
+        id: 'super_payroll',
+        tenant_id: SUPER_ADMIN_FINANCE_SCOPE,
+        label: 'D3 Payroll',
+        shortLabel: 'D3 Payroll',
+        color: '#0EA5E9',
+        isCogs: false,
+        created_at: '2026-12-29T00:00:00Z',
+      },
+      {
+        id: 'sg_custom',
+        tenant_id: 'tenant-sg-001',
+        label: 'SG Mosque Fees',
+        shortLabel: 'Mosque Fees',
+        color: '#14B8A6',
+        isCogs: false,
+        created_at: '2026-12-29T00:00:00Z',
+      },
+    ];
+
+    const superView = getScopedCustomCostBuckets(mixedBuckets, SUPER_ADMIN_FINANCE_SCOPE);
+    const sgView = getScopedCustomCostBuckets(mixedBuckets, 'tenant-sg-001');
+    const myView = getScopedCustomCostBuckets(mixedBuckets, 'tenant-my-002');
+
+    expect(superView.map((b) => b.id)).toEqual(['legacy_aigms', 'super_payroll']);
+    expect(sgView.map((b) => b.id)).toEqual(['sg_custom']);
+    expect(myView).toEqual([]);
   });
 });

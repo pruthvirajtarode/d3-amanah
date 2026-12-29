@@ -12,6 +12,7 @@ import {
   TIER_FEATURE_PRESETS,
   TIER_PRICING_SGD,
   TIER_SETUP_FEE_SGD,
+  SUPER_ADMIN_FINANCE_SCOPE,
   buildInstallmentSchedule,
   calculateOrderTotal,
   detectParticipantConflict,
@@ -1942,6 +1943,7 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const id = `custom_${slugBase || 'bucket'}_${Date.now().toString(36).slice(-4)}`;
     const bucket: CustomCostBucket = {
       id,
+      tenant_id: input.tenant_id || SUPER_ADMIN_FINANCE_SCOPE,
       label: cleanLabel,
       shortLabel: (input.shortLabel || cleanLabel).trim(),
       color: input.color || '#6366F1',
@@ -1957,8 +1959,8 @@ export const AmanahProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         'COST_BUCKET_CREATED',
         'cost_bucket',
         bucket.id,
-        `Created custom cost bucket "${bucket.label}" (${bucket.isCogs ? 'Direct COGS' : 'OpEx'})`,
-        null
+        `Created custom cost bucket "${bucket.label}" (${bucket.isCogs ? 'Direct COGS' : 'OpEx'}) for scope ${bucket.tenant_id}`,
+        bucket.tenant_id === SUPER_ADMIN_FINANCE_SCOPE ? null : bucket.tenant_id
       ),
     }));
     return bucket;

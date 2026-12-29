@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRightLeft,
   BarChart3,
   Calculator,
   Calendar,
   CheckCircle2,
   Clock,
+  Copy,
   Download,
   FileSpreadsheet,
   FileText,
@@ -14,8 +16,10 @@ import {
   Pencil,
   Plus,
   Receipt,
+  Repeat,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
   TrendingUp,
   Users,
@@ -39,13 +43,16 @@ import { SEED_STATE } from '../data/seedData';
 import { useAmanah } from '../context/AmanahContext';
 import {
   EXPENSE_CATEGORY_META,
+  SUPER_ADMIN_FINANCE_SCOPE,
   calculateCustomerGrowthMetrics,
   calculateLivePnL,
   calculateProgrammeUnitEconomics,
   exportToCsv,
   formatCurrency,
   getAllExpenseCategoryMeta,
+  getEffectiveTenantMrr,
   getExpenseCategoryMeta,
+  getScopedCustomCostBuckets,
 } from '../lib/domainEngine';
 import type { CustomCostBucket, ExpenseCategory, ExpenseEntry } from '../types/amanah';
 
@@ -77,12 +84,29 @@ export const OperationsFinancePage: React.FC = () => {
   } = useAmanah();
 
   const isSuperAdmin = session?.role === 'd3_super_admin';
-  const customBuckets = useMemo(() => state.customCostBuckets || [], [state.customCostBuckets]);
+  const isImpersonating = Boolean(session?.impersonatingTenantId);
+  const isSuperAdminGlobal = isSuperAdmin && !isImpersonating;
+  const scopeTenantId = isSuperAdminGlobal
+    ? SUPER_ADMIN_FINANCE_SCOPE
+    : activeTenant?.id || 'tenant-sg-001';
+  const scopeLabel = isSuperAdminGlobal
+    ? 'D3 Super Admin (Internal)'
+    : `${activeTenant?.brand_name || 'Agency'} (Sub-Account)`;
+
+  // Strictly scope custom cost buckets to the active workspace so Super Admin buckets NEVER leak into sub-accounts
+  const customBuckets = useMemo(
+    () => getScopedCustomCostBuckets(state.customCostBuckets, scopeTenantId),
+    [state.customCostBuckets, scopeTenantId]
+  );
   const allBucketMeta = useMemo(
     () => getAllExpenseCategoryMeta(customBuckets),
     [customBuckets]
   );
   const allBucketKeys = useMemo(() => Object.keys(allBucketMeta), [allBucketMeta]);
+
+  useEffect(() => {
+    setCategoryFilter('all');
+  }, [scopeTenantId]);
 
   const [tab, setTab] = useState<FinanceSubTab>('pnl');
   const [basisMode, setBasisMode] = useState<'cash' | 'accrued'>('accrued');
@@ -129,8 +153,10 @@ export const OperationsFinancePage: React.FC = () => {
   const [formFxCurrency, setFormFxCurrency] = useState('');
   const [formFxRate, setFormFxRate] = useState('');
   const [formStatus, setFormStatus] = useState<'paid' | 'pending_payable'>('paid');
+  const [formRecurring, setFormRecurring] = useState(false);
   const [formReceiptName, setFormReceiptName] = useState('');
   const [formReceiptUrl, setFormReceiptUrl] = useState('');
+  const [recurringToast, setRecurringToast] = useState<string | null>(null);
 
   // Custom Cost Bucket creator / manager state (Super Admin only)
   const [inlineBucketOpen, setInlineBucketOpen] = useState(false);
@@ -156,8 +182,8 @@ export const OperationsFinancePage: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
-  const tenantId = activeTenant?.id || 'tenant-sg-001';
-  const currency = activeTenant?.currency || 'SGD';
+  const tenantId = scopeTenantId;
+  const currency = isSuperAdminGlobal ? 'SGD' : activeTenant?.currency || 'SGD';
 
   // Strictly enforce Owner / Admin / Finance RBAC
   const canAccessFinance =
@@ -166,16 +192,21 @@ export const OperationsFinancePage: React.FC = () => {
     session?.role === 'finance_staff';
 
   const tenantProgrammes = useMemo(
-    () => state.programmes.filter((p) => p.tenant_id === tenantId),
-    [state.programmes, tenantId]
+    () =>
+      isSuperAdminGlobal
+        ? []
+        : state.programmes.filter((p) => p.tenant_id === scopeTenantId),
+    [state.programmes, scopeTenantId, isSuperAdminGlobal]
   );
 
   const tenantOrders = useMemo(
     () =>
-      state.orders.filter(
-        (o) => o.tenant_id === tenantId && matchesDateRange(o.created_at)
-      ),
-    [state.orders, tenantId, matchesDateRange]
+      isSuperAdminGlobal
+        ? []
+        : state.orders.filter(
+            (o) => o.tenant_id === scopeTenantId && matchesDateRange(o.created_at)
+          ),
+    [state.orders, scopeTenantId, matchesDateRange, isSuperAdminGlobal]
   );
 
   const allExpensesSource = useMemo(
@@ -183,18 +214,51 @@ export const OperationsFinancePage: React.FC = () => {
     [state.expenses]
   );
 
-  const tenantExpenses = useMemo(() => {
-    return allExpensesSource.filter((e) => e.tenant_id === tenantId && matchesDateRange(e.date));
-  }, [allExpensesSource, tenantId, matchesDateRange]);
+  // Strictly isolated expenses belonging ONLY to the current scope (Super Admin Internal OR active sub-account)
+  const scopedExpensesAllTime = useMemo(() => {
+    return allExpensesSource.filter((e) => e.tenant_id === scopeTenantId);
+  }, [allExpensesSource, scopeTenantId]);
 
-  // Deduplicated vendor/payee recall suggestions from past expenses + active staff names
+  const tenantExpenses = useMemo(() => {
+    return scopedExpensesAllTime.filter((e) => matchesDateRange(e.date));
+  }, [scopedExpensesAllTime, matchesDateRange]);
+
+  // Recurring monthly expense templates not yet posted in current YYYY-MM
+  const currentYearMonth = useMemo(() => new Date().toISOString().slice(0, 7), []);
+  const recurringTemplates = useMemo(() => {
+    const map = new Map<string, ExpenseEntry>();
+    for (const exp of scopedExpensesAllTime) {
+      if (!exp.is_recurring) continue;
+      const key = `${(exp.vendor || '').trim().toLowerCase()}|${(exp.description || '').trim().toLowerCase()}`;
+      const existing = map.get(key);
+      if (!existing || exp.date > existing.date) {
+        map.set(key, exp);
+      }
+    }
+    return Array.from(map.values());
+  }, [scopedExpensesAllTime]);
+
+  const missingRecurringTemplates = useMemo(() => {
+    return recurringTemplates.filter((tpl) => {
+      const vendorKey = (tpl.vendor || '').trim().toLowerCase();
+      const descKey = (tpl.description || '').trim().toLowerCase();
+      return !scopedExpensesAllTime.some(
+        (e) =>
+          (e.date || '').slice(0, 7) === currentYearMonth &&
+          (e.vendor || '').trim().toLowerCase() === vendorKey &&
+          (e.description || '').trim().toLowerCase() === descKey
+      );
+    });
+  }, [recurringTemplates, scopedExpensesAllTime, currentYearMonth]);
+
+  // STRICTLY SCOPED vendor/payee recall suggestions (ZERO leak across Super Admin <-> Sub-Accounts)
   const vendorSuggestions = useMemo(() => {
     const byKey = new Map<
       string,
       { name: string; count: number; lastDate: string; lastCategory?: ExpenseCategory; source: 'history' | 'team' }
     >();
 
-    for (const exp of allExpensesSource) {
+    for (const exp of scopedExpensesAllTime) {
       const clean = (exp.vendor || '').trim();
       if (!clean) continue;
       const key = clean.toLowerCase();
@@ -217,9 +281,15 @@ export const OperationsFinancePage: React.FC = () => {
       }
     }
 
-    for (const prof of state.profiles || []) {
+    const scopedProfiles = (state.profiles || []).filter((prof) => {
+      if (!prof.is_active) return false;
+      if (isSuperAdminGlobal) return prof.role === 'd3_super_admin';
+      return prof.tenant_id === scopeTenantId && prof.role !== 'd3_super_admin';
+    });
+
+    for (const prof of scopedProfiles) {
       const clean = (prof.full_name || '').trim();
-      if (!clean || !prof.is_active) continue;
+      if (!clean) continue;
       const key = clean.toLowerCase();
       if (!byKey.has(key)) {
         byKey.set(key, {
@@ -237,7 +307,7 @@ export const OperationsFinancePage: React.FC = () => {
       if (b.lastDate !== a.lastDate) return b.lastDate.localeCompare(a.lastDate);
       return a.name.localeCompare(b.name);
     });
-  }, [allExpensesSource, state.profiles]);
+  }, [scopedExpensesAllTime, state.profiles, isSuperAdminGlobal, scopeTenantId]);
 
   const filteredVendorSuggestions = useMemo(() => {
     const q = formVendor.trim().toLowerCase();
@@ -247,10 +317,31 @@ export const OperationsFinancePage: React.FC = () => {
       .slice(0, 8);
   }, [vendorSuggestions, formVendor]);
 
-  const pnl = useMemo(
-    () => calculateLivePnL(tenantOrders, tenantExpenses, tenantProgrammes, basisMode, customBuckets),
-    [tenantOrders, tenantExpenses, tenantProgrammes, basisMode, customBuckets]
+  const activeSaasMrr = useMemo(
+    () =>
+      state.tenants
+        .filter((t) => t.is_active)
+        .reduce((sum, t) => sum + getEffectiveTenantMrr(t).netMrr, 0),
+    [state.tenants]
   );
+
+  const pnl = useMemo(() => {
+    const base = calculateLivePnL(tenantOrders, tenantExpenses, tenantProgrammes, basisMode, customBuckets);
+    if (!isSuperAdminGlobal) return base;
+    const grossRevenue = activeSaasMrr;
+    const grossProfit = grossRevenue - base.totalCogs;
+    const grossMarginPct = grossRevenue > 0 ? Number(((grossProfit / grossRevenue) * 100).toFixed(1)) : 0;
+    const netProfit = grossProfit - base.totalOpex;
+    const netMarginPct = grossRevenue > 0 ? Number(((netProfit / grossRevenue) * 100).toFixed(1)) : 0;
+    return {
+      ...base,
+      grossRevenue,
+      grossProfit,
+      grossMarginPct,
+      netProfit,
+      netMarginPct,
+    };
+  }, [tenantOrders, tenantExpenses, tenantProgrammes, basisMode, customBuckets, isSuperAdminGlobal, activeSaasMrr]);
 
   const unitEconRows = useMemo(
     () => calculateProgrammeUnitEconomics(tenantOrders, tenantExpenses, tenantProgrammes, basisMode),
@@ -318,6 +409,7 @@ export const OperationsFinancePage: React.FC = () => {
     setFormFxCurrency('');
     setFormFxRate('');
     setFormStatus('paid');
+    setFormRecurring(false);
     setFormReceiptName('');
     setFormReceiptUrl('');
     setInlineBucketOpen(false);
@@ -338,6 +430,7 @@ export const OperationsFinancePage: React.FC = () => {
     setFormFxCurrency(exp.fx_currency || '');
     setFormFxRate(exp.fx_rate ? String(exp.fx_rate) : '');
     setFormStatus(exp.payment_status);
+    setFormRecurring(Boolean(exp.is_recurring));
     setFormReceiptName(exp.receipt_name || '');
     setFormReceiptUrl(exp.receipt_url || '');
     setInlineBucketOpen(false);
@@ -345,6 +438,52 @@ export const OperationsFinancePage: React.FC = () => {
     setVendorHighlightIdx(-1);
     setBucketError('');
     setExpenseModalOpen(true);
+  };
+
+  const openDuplicateExpense = (exp: ExpenseEntry) => {
+    setEditingExpenseId(null);
+    setFormDate(new Date().toISOString().slice(0, 10));
+    setFormCategory(exp.category);
+    setFormProgrammeId(exp.programme_id || '');
+    setFormDescription(exp.description);
+    setFormVendor(exp.vendor);
+    setFormAmount(String(exp.amount));
+    setFormFxCurrency(exp.fx_currency || '');
+    setFormFxRate(exp.fx_rate ? String(exp.fx_rate) : '');
+    setFormStatus('pending_payable');
+    setFormRecurring(Boolean(exp.is_recurring));
+    setFormReceiptName('');
+    setFormReceiptUrl('');
+    setInlineBucketOpen(false);
+    setVendorDropdownOpen(false);
+    setVendorHighlightIdx(-1);
+    setBucketError('');
+    setExpenseModalOpen(true);
+  };
+
+  const handlePostRecurringBills = () => {
+    if (missingRecurringTemplates.length === 0) return;
+    const today = new Date().toISOString().slice(0, 10);
+    for (const tpl of missingRecurringTemplates) {
+      addExpense({
+        tenant_id: scopeTenantId,
+        date: today,
+        category: tpl.category,
+        programme_id: tpl.programme_id,
+        description: tpl.description,
+        vendor: tpl.vendor,
+        amount: tpl.amount,
+        currency: tpl.currency || currency,
+        fx_currency: tpl.fx_currency,
+        fx_rate: tpl.fx_rate,
+        payment_status: 'pending_payable',
+        is_recurring: true,
+      });
+    }
+    setRecurringToast(
+      `Posted ${missingRecurringTemplates.length} recurring ${missingRecurringTemplates.length === 1 ? 'bill' : 'bills'} for ${currentYearMonth} as Pending Payable.`
+    );
+    setTimeout(() => setRecurringToast(null), 4000);
   };
 
   const resetBucketForm = () => {
@@ -365,10 +504,11 @@ export const OperationsFinancePage: React.FC = () => {
       (b) => b.label.toLowerCase() === label.toLowerCase() || b.shortLabel.toLowerCase() === label.toLowerCase()
     );
     if (dup) {
-      setBucketError('A cost bucket with this name already exists.');
+      setBucketError('A cost bucket with this name already exists in this workspace.');
       return;
     }
     const created = addCustomCostBucket({
+      tenant_id: scopeTenantId,
       label,
       shortLabel: label.length > 18 ? label.slice(0, 18).trim() : label,
       color: newBucketColor,
@@ -392,7 +532,7 @@ export const OperationsFinancePage: React.FC = () => {
         (b.label.toLowerCase() === label.toLowerCase() || b.shortLabel.toLowerCase() === label.toLowerCase())
     );
     if (dup) {
-      setBucketError('A cost bucket with this name already exists.');
+      setBucketError('A cost bucket with this name already exists in this workspace.');
       return;
     }
     if (editingBucketId) {
@@ -404,6 +544,7 @@ export const OperationsFinancePage: React.FC = () => {
       });
     } else {
       addCustomCostBucket({
+        tenant_id: scopeTenantId,
         label,
         shortLabel: label.length > 18 ? label.slice(0, 18).trim() : label,
         color: newBucketColor,
@@ -456,6 +597,7 @@ export const OperationsFinancePage: React.FC = () => {
       fx_currency: formFxCurrency.trim() || undefined,
       fx_rate: formFxRate ? Number(formFxRate) : undefined,
       payment_status: formStatus,
+      is_recurring: formRecurring,
       receipt_name: formReceiptName || undefined,
       receipt_url: formReceiptUrl || undefined,
     };
@@ -589,6 +731,36 @@ export const OperationsFinancePage: React.FC = () => {
       subtitle={`Live P&L, ${allBucketKeys.length}-Bucket Costing Ledger, Programme Unit Economics & Net New CAC / LTV`}
     >
       <div className="space-y-6">
+        {/* Strict Tenant Scope Banner */}
+        <div
+          className={`px-4 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs ${
+            isSuperAdminGlobal
+              ? 'bg-[#0D113E] border-[#0D113E] text-white'
+              : 'bg-[#F4F6FB] border-[#CBD5E1] text-[#0D113E]'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <ShieldCheck
+              className={`w-4 h-4 shrink-0 ${
+                isSuperAdminGlobal ? 'text-[#F5C518]' : 'text-emerald-600'
+              }`}
+            />
+            <span>
+              <strong>Ledger Scope:</strong> {scopeLabel}
+              <span className={isSuperAdminGlobal ? 'text-white/70 ml-1.5' : 'text-slate-500 ml-1.5'}>
+                {isSuperAdminGlobal
+                  ? '(Strictly isolated: your custom buckets & vendors here NEVER show in Agency Sub-Accounts)'
+                  : '(Strictly isolated to this sub-account: built-in 5 buckets plus any added specifically here)'}
+              </span>
+            </span>
+          </div>
+          {recurringToast && (
+            <span className="px-2.5 py-1 rounded-full bg-emerald-500 text-white text-[11px] font-bold">
+              {recurringToast}
+            </span>
+          )}
+        </div>
+
         {/* Top Sub-Tab Switcher + Cash/Accrued Global Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-white border border-[#E2E8F0] shadow-card">
@@ -755,13 +927,17 @@ export const OperationsFinancePage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
               <div className="rounded-2xl bg-[#0D113E] text-white p-5 shadow-card">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-white/65">
-                  Gross Revenue ({basisMode === 'cash' ? 'Cash Collected' : 'Confirmed Orders'})
+                  {isSuperAdminGlobal
+                    ? 'Active SaaS MRR (All Agencies)'
+                    : `Gross Revenue (${basisMode === 'cash' ? 'Cash Collected' : 'Confirmed Orders'})`}
                 </div>
                 <div className="font-heading font-extrabold text-2xl mt-2">
                   {formatCurrency(pnl.grossRevenue, currency)}
                 </div>
                 <div className="text-xs text-[#F5C518] mt-1.5">
-                  Auto-pulled from {tenantOrders.length} active orders
+                  {isSuperAdminGlobal
+                    ? `${state.tenants.filter((t) => t.is_active).length} active agencies (D3 internal P&L)`
+                    : `Auto-pulled from ${tenantOrders.length} active orders`}
                 </div>
               </div>
 
@@ -1005,19 +1181,35 @@ export const OperationsFinancePage: React.FC = () => {
                 })}
               </div>
 
-              {isSuperAdmin && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetBucketForm();
-                    setManageBucketsOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F4F6FB] border border-[#CBD5E1] text-xs font-semibold text-[#0D113E] shadow-xs transition-colors"
-                >
-                  <FolderPlus className="w-3.5 h-3.5 text-[#0D113E]" />
-                  <span>Manage Cost Buckets</span>
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {missingRecurringTemplates.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handlePostRecurringBills}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors"
+                    title="Auto-create Pending Payable entries for recurring monthly bills not yet logged this month"
+                  >
+                    <Repeat className="w-3.5 h-3.5" />
+                    <span>
+                      Post Monthly Bills ({missingRecurringTemplates.length})
+                    </span>
+                  </button>
+                )}
+
+                {isSuperAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetBucketForm();
+                      setManageBucketsOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F4F6FB] border border-[#CBD5E1] text-xs font-semibold text-[#0D113E] shadow-xs transition-colors"
+                  >
+                    <FolderPlus className="w-3.5 h-3.5 text-[#0D113E]" />
+                    <span>Manage Cost Buckets</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Expense Ledger Table */}
@@ -1055,7 +1247,15 @@ export const OperationsFinancePage: React.FC = () => {
                             </div>
                           </td>
                           <td className="px-4 py-3">
-                            <div className="font-semibold text-[#0D113E]">{exp.description}</div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-[#0D113E]">{exp.description}</span>
+                              {exp.is_recurring && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                                  <Repeat className="w-2.5 h-2.5" />
+                                  <span>Recurring</span>
+                                </span>
+                              )}
+                            </div>
                             <div className="text-[11px] text-slate-500">
                               Vendor: {exp.vendor}
                               {exp.fx_rate && exp.fx_currency
@@ -1097,6 +1297,29 @@ export const OperationsFinancePage: React.FC = () => {
                             )}
                           </td>
                           <td className="px-4 py-3 text-right whitespace-nowrap">
+                            {isSuperAdmin && !isSuperAdminGlobal && !exp.id.startsWith('exp-sg-') && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateExpense(exp.id, {
+                                    tenant_id: SUPER_ADMIN_FINANCE_SCOPE,
+                                    programme_id: undefined,
+                                  })
+                                }
+                                className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 mr-1"
+                                title="Move this entry to D3 Super Admin (Internal) ledger"
+                              >
+                                <ArrowRightLeft className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => openDuplicateExpense(exp)}
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 mr-1"
+                              title="Duplicate expense for quick re-entry"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
                             <button
                               type="button"
                               onClick={() => openEditExpense(exp)}
@@ -1733,6 +1956,24 @@ export const OperationsFinancePage: React.FC = () => {
                 </div>
               </div>
 
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formRecurring}
+                  onChange={(e) => setFormRecurring(e.target.checked)}
+                  className="mt-0.5 rounded border-slate-300 text-[#0D113E] focus:ring-[#0D113E]"
+                />
+                <span className="leading-snug">
+                  <span className="font-bold text-[#0D113E] inline-flex items-center gap-1">
+                    <Repeat className="w-3 h-3 text-indigo-600" />
+                    <span>Monthly Recurring Expense</span>
+                  </span>
+                  <span className="block text-[11px] text-slate-500 mt-0.5">
+                    Save as a template (e.g. salaries, software, rent) for 1-click &ldquo;Post Monthly Bills&rdquo; every month.
+                  </span>
+                </span>
+              </label>
+
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
                   Receipt Upload (PDF / Image for Year-End Audits)
@@ -1785,7 +2026,7 @@ export const OperationsFinancePage: React.FC = () => {
               <div>
                 <h3 className="font-heading font-bold text-sm">Manage Cost Buckets</h3>
                 <p className="text-[11px] text-white/70">
-                  Add, edit, or remove custom buckets for Live P&amp;L and Costing Ledger
+                  Scoped strictly to: <strong className="text-[#F5C518]">{scopeLabel}</strong>
                 </p>
               </div>
               <button

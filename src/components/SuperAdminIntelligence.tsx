@@ -40,6 +40,7 @@ import { jsPDF } from 'jspdf';
 import { useAmanah } from '../context/AmanahContext';
 import { SEED_STATE } from '../data/seedData';
 import {
+  SUPER_ADMIN_FINANCE_SCOPE,
   calculateCommunityCharityStock,
   calculateCustomerGrowthMetrics,
   calculateLivePnL,
@@ -412,14 +413,19 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
 
   // Platform-Wide Anonymized P&L, Net New CAC, LTV & Account Discount Intelligence
   const platformFinancialIntel = useMemo(() => {
-    const allExpenses =
+    const rawExpenses =
       state.expenses && state.expenses.length > 0 ? state.expenses : SEED_STATE.expenses || [];
+    // Keep agency sub-account P&L benchmarks strictly separate from D3 internal expenses
+    const allExpenses = rawExpenses.filter((e) => e.tenant_id !== SUPER_ADMIN_FINANCE_SCOPE);
+    const agencyCustomBuckets = (state.customCostBuckets || []).filter(
+      (b) => b.tenant_id && b.tenant_id !== SUPER_ADMIN_FINANCE_SCOPE
+    );
     const pnl = calculateLivePnL(
       state.orders,
       allExpenses,
       programmes,
       'accrued',
-      state.customCostBuckets
+      agencyCustomBuckets
     );
     const growth = calculateCustomerGrowthMetrics(
       state.orders,

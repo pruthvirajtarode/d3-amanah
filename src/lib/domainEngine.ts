@@ -768,6 +768,19 @@ export const EXPENSE_CATEGORY_META: Record<BuiltInExpenseCategory, ExpenseBucket
   },
 };
 
+export const SUPER_ADMIN_FINANCE_SCOPE = '__d3_super_admin__';
+
+export function getCostBucketScopeId(bucket: Pick<CustomCostBucket, 'tenant_id'>): string {
+  return bucket.tenant_id || SUPER_ADMIN_FINANCE_SCOPE;
+}
+
+export function getScopedCustomCostBuckets(
+  customBuckets: CustomCostBucket[] | undefined,
+  scopeTenantId: string
+): CustomCostBucket[] {
+  return (customBuckets || []).filter((b) => getCostBucketScopeId(b) === scopeTenantId);
+}
+
 export function getAllExpenseCategoryMeta(
   customBuckets?: CustomCostBucket[]
 ): Record<string, ExpenseBucketMeta> {
