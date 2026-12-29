@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BarChart3,
   Calculator,
+  Calendar,
   CheckCircle2,
   Clock,
   Download,
@@ -62,6 +63,33 @@ export const OperationsFinancePage: React.FC = () => {
   const [ltvDisplayMode, setLtvDisplayMode] = useState<'gross_profit' | 'revenue'>('gross_profit');
   const [categoryFilter, setCategoryFilter] = useState<ExpenseCategory | 'all'>('all');
   const [cohortFilter, setCohortFilter] = useState<string>('all');
+  const [datePreset, setDatePreset] = useState<'all' | '7d' | '30d' | '90d' | 'custom'>('all');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+
+  const matchesDateRange = useMemo(() => {
+    const now = Date.now();
+    return (iso?: string) => {
+      if (datePreset === 'all' || !iso) return true;
+      const t = new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).getTime();
+      if (Number.isNaN(t)) return true;
+      if (datePreset === 'custom') {
+        if (customFrom) {
+          const fromMs = new Date(`${customFrom}T00:00:00`).getTime();
+          if (t < fromMs) return false;
+        }
+        if (customTo) {
+          const toMs = new Date(`${customTo}T23:59:59`).getTime();
+          if (t > toMs) return false;
+        }
+        return true;
+      }
+      const days = (now - t) / (1000 * 60 * 60 * 24);
+      if (datePreset === '7d') return days <= 7;
+      if (datePreset === '30d') return days <= 30;
+      return days <= 90;
+    };
+  }, [datePreset, customFrom, customTo]);
 
   // Add/Edit Expense Modal state
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
@@ -93,14 +121,17 @@ export const OperationsFinancePage: React.FC = () => {
   );
 
   const tenantOrders = useMemo(
-    () => state.orders.filter((o) => o.tenant_id === tenantId),
-    [state.orders, tenantId]
+    () =>
+      state.orders.filter(
+        (o) => o.tenant_id === tenantId && matchesDateRange(o.created_at)
+      ),
+    [state.orders, tenantId, matchesDateRange]
   );
 
   const tenantExpenses = useMemo(() => {
     const source = state.expenses && state.expenses.length > 0 ? state.expenses : SEED_STATE.expenses || [];
-    return source.filter((e) => e.tenant_id === tenantId);
-  }, [state.expenses, tenantId]);
+    return source.filter((e) => e.tenant_id === tenantId && matchesDateRange(e.date));
+  }, [state.expenses, tenantId, matchesDateRange]);
 
   const pnl = useMemo(
     () => calculateLivePnL(tenantOrders, tenantExpenses, tenantProgrammes, basisMode),
@@ -406,6 +437,76 @@ export const OperationsFinancePage: React.FC = () => {
               <span>Log Expense</span>
             </button>
           </div>
+        </div>
+
+        {/* Global Date Range Filter Bar for Live P&L, Expenses, Unit Economics & CAC/LTV */}
+        <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-card p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0] text-[11px] font-bold">
+            <Calendar className="w-3.5 h-3.5 text-slate-500 ml-1.5 mr-0.5 shrink-0" />
+            {(
+              [
+                { id: 'all', label: 'All Time' },
+                { id: '7d', label: '7D' },
+                { id: '30d', label: '30D' },
+                { id: '90d', label: '90D' },
+                { id: 'custom', label: 'Custom Range' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setDatePreset(opt.id)}
+                className={`px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap ${
+                  datePreset === opt.id
+                    ? 'bg-[#0D113E] text-[#F5C518]'
+                    : 'text-slate-600 hover:text-[#0D113E]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {datePreset === 'custom' ? (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <label className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
+                <span>From</span>
+                <input
+                  type="date"
+                  value={customFrom}
+                  onChange={(e) => setCustomFrom(e.target.value)}
+                  style={{ colorScheme: 'light' }}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-[#0D113E] shadow-xs focus:outline-none focus:ring-2 focus:ring-[#0D113E]/20 cursor-pointer"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
+                <span>To</span>
+                <input
+                  type="date"
+                  value={customTo}
+                  onChange={(e) => setCustomTo(e.target.value)}
+                  style={{ colorScheme: 'light' }}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-[#0D113E] shadow-xs focus:outline-none focus:ring-2 focus:ring-[#0D113E]/20 cursor-pointer"
+                />
+              </label>
+              {(customFrom || customTo) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomFrom('');
+                    setCustomTo('');
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-[#F4F6FB] hover:bg-slate-200/70 text-[#0D113E] font-semibold"
+                >
+                  Clear Dates
+                </button>
+              )}
+            </div>
+          ) : (
+            <span className="text-[11px] font-semibold text-slate-500">
+              Showing {tenantOrders.length} orders &amp; {tenantExpenses.length} expense entries
+            </span>
+          )}
         </div>
 
         {/* Pending Overseas Supplier Payables Warning Strip */}

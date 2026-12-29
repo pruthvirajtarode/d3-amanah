@@ -853,22 +853,24 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
               <Calendar className="w-3.5 h-3.5" />
               <span>Custom Date Range:</span>
             </span>
-            <label className="inline-flex items-center gap-2 text-white/80">
+            <label className="inline-flex items-center gap-2 text-white/90 font-medium">
               <span>From</span>
               <input
                 type="date"
                 value={customFrom}
                 onChange={(e) => setCustomFrom(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/20 text-white text-xs focus:outline-none focus:border-[#F5C518]"
+                style={{ colorScheme: 'light' }}
+                className="px-3 py-1.5 rounded-lg bg-white border border-white text-[#0D113E] font-medium text-xs shadow-sm focus:outline-none focus:ring-2 focus:ring-[#F5C518] cursor-pointer"
               />
             </label>
-            <label className="inline-flex items-center gap-2 text-white/80">
+            <label className="inline-flex items-center gap-2 text-white/90 font-medium">
               <span>To</span>
               <input
                 type="date"
                 value={customTo}
                 onChange={(e) => setCustomTo(e.target.value)}
-                className="px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/20 text-white text-xs focus:outline-none focus:border-[#F5C518]"
+                style={{ colorScheme: 'light' }}
+                className="px-3 py-1.5 rounded-lg bg-white border border-white text-[#0D113E] font-medium text-xs shadow-sm focus:outline-none focus:ring-2 focus:ring-[#F5C518] cursor-pointer"
               />
             </label>
             {(customFrom || customTo) && (

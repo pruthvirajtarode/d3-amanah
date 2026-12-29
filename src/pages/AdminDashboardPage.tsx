@@ -329,7 +329,7 @@ export const AdminDashboardPage: React.FC = () => {
                 { id: '7d', label: '7D' },
                 { id: '30d', label: '30D' },
                 { id: '90d', label: '90D' },
-                { id: 'custom', label: 'Custom' },
+                { id: 'custom', label: 'Custom Range' },
               ] as const
             ).map((opt) => (
               <button
@@ -366,22 +366,24 @@ export const AdminDashboardPage: React.FC = () => {
       {dateRangePreset === 'custom' && (
         <div className="mb-5 p-3 rounded-2xl bg-white border border-[#E2E8F0] shadow-card flex flex-wrap items-center gap-3 text-xs">
           <span className="font-bold text-[#0D113E]">Custom Date Range:</span>
-          <label className="inline-flex items-center gap-1.5 text-slate-600">
+          <label className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
             <span>From</span>
             <input
               type="date"
               value={customFrom}
               onChange={(e) => setCustomFrom(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-medium text-[#0D113E]"
+              style={{ colorScheme: 'light' }}
+              className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-[#0D113E] shadow-xs focus:outline-none focus:ring-2 focus:ring-[#0D113E]/20 cursor-pointer"
             />
           </label>
-          <label className="inline-flex items-center gap-1.5 text-slate-600">
+          <label className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
             <span>To</span>
             <input
               type="date"
               value={customTo}
               onChange={(e) => setCustomTo(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-xs font-medium text-[#0D113E]"
+              style={{ colorScheme: 'light' }}
+              className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-[#0D113E] shadow-xs focus:outline-none focus:ring-2 focus:ring-[#0D113E]/20 cursor-pointer"
             />
           </label>
           {(customFrom || customTo) && (
