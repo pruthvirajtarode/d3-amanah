@@ -1538,7 +1538,7 @@ export const SuperAdminMarketIntelligence: React.FC<MarketIntelligenceProps> = (
               {platformFinancialIntel.pnl.netMarginPct}%
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5">
-              Net EBITDA: {formatCurrency(platformFinancialIntel.pnl.netProfit, 'SGD')}
+              Net Profit: {formatCurrency(platformFinancialIntel.pnl.netProfit, 'SGD')}
             </div>
           </div>
 

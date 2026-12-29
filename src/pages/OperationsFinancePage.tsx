@@ -484,7 +484,7 @@ export const OperationsFinancePage: React.FC = () => {
         ['Less: Logistics & Delivery', basisMode.toUpperCase(), (-pnl.opexByCategory.logistics).toFixed(2), 'Chilled vans, 3PL riders'],
         ['Less: Fixed / Tech Overhead', basisMode.toUpperCase(), (-pnl.opexByCategory.fixed_overhead).toFixed(2), 'Platform, gateway, storage'],
         ...customOpexRows,
-        ['Net Profit (EBITDA)', basisMode.toUpperCase(), pnl.netProfit.toFixed(2), `${pnl.netMarginPct}% Net Margin`],
+        ['Net Profit', basisMode.toUpperCase(), pnl.netProfit.toFixed(2), `${pnl.netMarginPct}% Net Margin`],
         ['Pending Supplier Payables', 'MEMO', pnl.pendingPayables.toFixed(2), 'Owed to overseas farms / vendors'],
       ]
     );
@@ -522,7 +522,7 @@ export const OperationsFinancePage: React.FC = () => {
       ['Less: Logistics & Cold-Chain Delivery', `(${formatCurrency(pnl.opexByCategory.logistics, currency)})`, false],
       ['Less: Fixed / Tech Overhead', `(${formatCurrency(pnl.opexByCategory.fixed_overhead, currency)})`, false],
       ...customPdfLines,
-      [`Net Profit / EBITDA (${pnl.netMarginPct}% Net Margin)`, formatCurrency(pnl.netProfit, currency), true],
+      [`Net Profit (${pnl.netMarginPct}% Net Margin)`, formatCurrency(pnl.netProfit, currency), true],
       ['Memo: Pending Supplier Payables (Accrued Liability)', formatCurrency(pnl.pendingPayables, currency), false],
     ];
 
@@ -793,7 +793,7 @@ export const OperationsFinancePage: React.FC = () => {
 
               <div className="rounded-2xl bg-white border border-[#E2E8F0] p-5 shadow-card">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Net Profit (EBITDA)
+                  Net Profit
                 </div>
                 <div
                   className={`font-heading font-extrabold text-2xl mt-2 ${
@@ -896,7 +896,7 @@ export const OperationsFinancePage: React.FC = () => {
                         : 'bg-rose-50 text-rose-800 border border-rose-200'
                     }`}
                   >
-                    <span>= Net Profit / EBITDA ({pnl.netMarginPct}% Net Margin)</span>
+                    <span>= Net Profit ({pnl.netMarginPct}% Net Margin)</span>
                     <span className="font-mono-code">{formatCurrency(pnl.netProfit, currency)}</span>
                   </div>
                 </div>
