@@ -9,12 +9,28 @@ import {
   Lock,
   LogIn,
   Mail,
+  ShieldCheck,
   Smartphone,
   UserCheck,
+  X,
 } from 'lucide-react';
 import { useAmanah } from '../context/AmanahContext';
+import {
+  clearRateLimit,
+  getRateLimitState,
+  recordFailedLogin,
+  verifySaltedPassword,
+} from '../lib/security';
 
 type AccessMode = 'admin' | 'farm' | 'participant';
+
+type PendingDemoAction =
+  | { kind: 'role'; userId: string; label: string }
+  | { kind: 'participant'; orderRef: string; label: string };
+
+const DEMO_PIN_SALT = 'd3demo2026';
+const DEMO_PIN_HASH = '056e78b180be37a95f8062263762ea25d76ddaf1ca037d3ae647a2c8e10de18a';
+const DEMO_RATE_KEY = '__d3_demo_access_gate__';
 
 const PLATFORM_PILLS = [
   'Qurban',
@@ -45,6 +61,66 @@ export const LoginPage: React.FC = () => {
   const [lookupType, setLookupType] = useState<'ref' | 'details'>('ref');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Demo access code gate state
+  const [pendingDemo, setPendingDemo] = useState<PendingDemoAction | null>(null);
+  const [demoPin, setDemoPin] = useState('');
+  const [demoPinError, setDemoPinError] = useState<string | null>(null);
+  const [demoPinBusy, setDemoPinBusy] = useState(false);
+
+  const requestDemoAccess = (action: PendingDemoAction) => {
+    setPendingDemo(action);
+    setDemoPin('');
+    setDemoPinError(null);
+  };
+
+  const closeDemoGate = () => {
+    setPendingDemo(null);
+    setDemoPin('');
+    setDemoPinError(null);
+  };
+
+  const handleConfirmDemoPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingDemo) return;
+    const rate = getRateLimitState(DEMO_RATE_KEY);
+    if (rate.lockedUntil && Date.now() < rate.lockedUntil) {
+      const mins = Math.ceil((rate.lockedUntil - Date.now()) / 60000);
+      setDemoPinError(`Too many incorrect codes. Try again in ${mins} minute(s).`);
+      return;
+    }
+
+    const cleaned = demoPin.trim();
+    if (!cleaned) {
+      setDemoPinError('Enter the 4-digit access code.');
+      return;
+    }
+
+    setDemoPinBusy(true);
+    const ok = await verifySaltedPassword(cleaned, DEMO_PIN_SALT, DEMO_PIN_HASH);
+    setDemoPinBusy(false);
+
+    if (!ok) {
+      const next = recordFailedLogin(DEMO_RATE_KEY);
+      const remaining = Math.max(0, 5 - next.attempts);
+      setDemoPinError(
+        remaining > 0
+          ? `Incorrect access code. ${remaining} attempt(s) remaining.`
+          : 'Too many incorrect codes. Demo access locked for 5 minutes.'
+      );
+      setDemoPin('');
+      return;
+    }
+
+    clearRateLimit(DEMO_RATE_KEY);
+    const target = pendingDemo;
+    closeDemoGate();
+    if (target.kind === 'role') {
+      handleDemoLaunch(target.userId);
+    } else {
+      handleDemoParticipant(target.orderRef);
+    }
+  };
 
   useEffect(() => {
     const paramMode = searchParams.get('mode') as AccessMode | null;
@@ -406,16 +482,37 @@ export const LoginPage: React.FC = () => {
                   <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
                     Quick Demo Walkthrough
                   </span>
-                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-                    1-Click
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#0D113E] bg-[#F4F6FB] border border-[#E2E8F0] px-2 py-0.5 rounded-full">
+                    <Lock className="w-2.5 h-2.5" />
+                    <span>Code Protected</span>
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {[
-                    { label: 'D3 Super Admin', dot: '#0D113E', onClick: () => handleDemoLaunch('usr-super-01') },
-                    { label: 'Agency Admin (SG)', dot: '#2563EB', onClick: () => handleDemoLaunch('usr-sg-admin-01') },
-                    { label: 'Farm PWA', dot: '#10B981', onClick: () => handleDemoLaunch('usr-sg-farm-01') },
-                    { label: 'Participant', dot: '#F5C518', onClick: () => handleDemoParticipant('AMN-SG-2701') },
+                    {
+                      label: 'D3 Super Admin',
+                      dot: '#0D113E',
+                      onClick: () =>
+                        requestDemoAccess({ kind: 'role', userId: 'usr-super-01', label: 'D3 Super Admin' }),
+                    },
+                    {
+                      label: 'Agency Admin (SG)',
+                      dot: '#2563EB',
+                      onClick: () =>
+                        requestDemoAccess({ kind: 'role', userId: 'usr-sg-admin-01', label: 'Agency Admin (SG)' }),
+                    },
+                    {
+                      label: 'Farm PWA',
+                      dot: '#10B981',
+                      onClick: () =>
+                        requestDemoAccess({ kind: 'role', userId: 'usr-sg-farm-01', label: 'Farm PWA' }),
+                    },
+                    {
+                      label: 'Participant',
+                      dot: '#F5C518',
+                      onClick: () =>
+                        requestDemoAccess({ kind: 'participant', orderRef: 'AMN-SG-2701', label: 'Participant Portal' }),
+                    },
                   ].map((item) => (
                     <button
                       key={item.label}
@@ -455,6 +552,84 @@ export const LoginPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Demo Access Code Verification Modal */}
+      {pendingDemo && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0D113E]/70 backdrop-blur-xs"
+          onClick={closeDemoGate}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-sm overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 bg-[#0D113E] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[#F5C518]" />
+                <h3 className="font-heading font-bold text-sm">Demo Access Code</h3>
+              </div>
+              <button
+                type="button"
+                onClick={closeDemoGate}
+                aria-label="Close modal"
+                className="p-1 rounded-lg hover:bg-white/15"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmDemoPin} className="p-5 space-y-4">
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Enter the 4-digit access code to launch the{' '}
+                <strong className="text-[#0D113E]">{pendingDemo.label}</strong> demo workspace.
+              </p>
+
+              {demoPinError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                  {demoPinError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Access Code
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  maxLength={8}
+                  value={demoPin}
+                  onChange={(e) => {
+                    setDemoPin(e.target.value.replace(/\D/g, ''));
+                    if (demoPinError) setDemoPinError(null);
+                  }}
+                  placeholder="Enter 4-digit code"
+                  className="w-full h-12 px-4 rounded-xl border border-slate-300 bg-[#F8FAFC] text-center font-mono-code text-lg font-bold tracking-[0.4em] text-[#0D113E] focus:bg-white focus:outline-none focus:border-[#0D113E] focus:ring-4 focus:ring-[#0D113E]/10"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={closeDemoGate}
+                  className="px-4 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={demoPinBusy}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold disabled:opacity-60"
+                >
+                  <span>{demoPinBusy ? 'Verifying...' : 'Unlock Demo'}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -639,4 +639,18 @@ describe('D3 Amanah Automated Quality, Security & Domain Suite', () => {
     expect(sgView.map((b) => b.id)).toEqual(['sg_custom']);
     expect(myView).toEqual([]);
   });
+
+  it('16. Demo access gate verifies salted SHA-256 PIN without storing plaintext code', async () => {
+    const loginSource = fs.readFileSync(
+      path.join(process.cwd(), 'src/pages/LoginPage.tsx'),
+      'utf8'
+    );
+    expect(loginSource).not.toContain("'1029'");
+    expect(loginSource).not.toContain('"1029"');
+
+    const demoHash = '056e78b180be37a95f8062263762ea25d76ddaf1ca037d3ae647a2c8e10de18a';
+    expect(await verifySaltedPassword('1029', 'd3demo2026', demoHash)).toBe(true);
+    expect(await verifySaltedPassword('9999', 'd3demo2026', demoHash)).toBe(false);
+    expect(await verifySaltedPassword('0000', 'd3demo2026', demoHash)).toBe(false);
+  });
 });
