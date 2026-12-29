@@ -458,6 +458,7 @@ export interface ExpenseEntry {
   id: string;
   tenant_id: string;
   date: string;
+  entry_type?: 'expense' | 'income';
   category: ExpenseCategory;
   programme_id?: string;
   description: string;

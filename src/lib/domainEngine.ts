@@ -909,15 +909,25 @@ export function calculateLivePnL(
     0
   );
 
-  const paidExpensesTotal = expenses
+  const expenseOnlyRows = expenses.filter((e) => !e.deleted_at && e.entry_type !== 'income');
+  const paidExpensesTotal = expenseOnlyRows
     .filter((e) => e.payment_status === 'paid')
     .reduce((sum, e) => sum + e.amount, 0);
-  const pendingPayables = expenses
+  const pendingPayables = expenseOnlyRows
     .filter((e) => e.payment_status === 'pending_payable')
     .reduce((sum, e) => sum + e.amount, 0);
 
   const activeExpenses =
-    mode === 'cash' ? expenses.filter((e) => e.payment_status === 'paid') : expenses;
+    mode === 'cash' ? expenseOnlyRows.filter((e) => e.payment_status === 'paid') : expenseOnlyRows;
+
+  // Include manual logged income entries (e.g. setup fees, retainers, consulting, other income)
+  const manualIncomeRows = expenses.filter((e) => !e.deleted_at && e.entry_type === 'income');
+  const activeManualIncome =
+    mode === 'cash'
+      ? manualIncomeRows.filter((e) => e.payment_status === 'paid')
+      : manualIncomeRows;
+  const manualIncomeTotal = activeManualIncome.reduce((sum, e) => sum + e.amount, 0);
+  const totalGrossRevenue = grossRevenue + manualIncomeTotal;
 
   const builtInSet = new Set<string>(BUILT_IN_EXPENSE_KEYS);
   const cogsCategories = new Set<string>(['cogs']);
@@ -950,8 +960,8 @@ export function calculateLivePnL(
   }
 
   const totalCogs = manualCogs + autoDefaultCogs;
-  const grossProfit = grossRevenue - totalCogs;
-  const grossMarginPct = grossRevenue > 0 ? Number(((grossProfit / grossRevenue) * 100).toFixed(1)) : 0;
+  const grossProfit = totalGrossRevenue - totalCogs;
+  const grossMarginPct = totalGrossRevenue > 0 ? Number(((grossProfit / totalGrossRevenue) * 100).toFixed(1)) : 0;
 
   const sumCat = (cat: ExpenseCategory) =>
     activeExpenses.filter((e) => e.category === cat).reduce((s, e) => s + e.amount, 0);
@@ -980,11 +990,11 @@ export function calculateLivePnL(
     customOpexTotal;
 
   const netProfit = grossProfit - totalOpex;
-  const netMarginPct = grossRevenue > 0 ? Number(((netProfit / grossRevenue) * 100).toFixed(1)) : 0;
+  const netMarginPct = totalGrossRevenue > 0 ? Number(((netProfit / totalGrossRevenue) * 100).toFixed(1)) : 0;
 
   return {
     mode,
-    grossRevenue,
+    grossRevenue: totalGrossRevenue,
     manualCogs,
     autoDefaultCogs,
     totalCogs,

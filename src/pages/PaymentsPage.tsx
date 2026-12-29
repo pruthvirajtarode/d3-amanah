@@ -5,7 +5,7 @@ import { AnimatedCounter } from '../components/AnimatedCounter';
 import { useAmanah } from '../context/AmanahContext';
 import { exportToCsv, formatCurrency } from '../lib/domainEngine';
 
-export const PaymentsPage: React.FC = () => {
+export const PaymentsLedgerPanel: React.FC = () => {
   const { state, activeTenant, verifyPayment } = useAmanah();
   const tenantId = activeTenant?.id || 'tenant-sg-001';
   const currency = activeTenant?.currency || 'SGD';
@@ -47,10 +47,7 @@ export const PaymentsPage: React.FC = () => {
   };
 
   return (
-    <AdminLayout
-      title="Payments & Direct Settlement Ledger"
-      subtitle={`PayNow UEN (${activeTenant?.paynow_uen || 'Not set'}), Card, Bank Transfer & Cash reconciliation`}
-    >
+    <div>
       {/* Visual Executive Payment KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6 fade-up">
         <div
@@ -196,6 +193,18 @@ export const PaymentsPage: React.FC = () => {
           </table>
         </div>
       </div>
+    </div>
+  );
+};
+
+export const PaymentsPage: React.FC = () => {
+  const { activeTenant } = useAmanah();
+  return (
+    <AdminLayout
+      title="Payments & Direct Settlement Ledger"
+      subtitle={`PayNow UEN (${activeTenant?.paynow_uen || 'Not set'}), Card, Bank Transfer & Cash reconciliation`}
+    >
+      <PaymentsLedgerPanel />
     </AdminLayout>
   );
 };

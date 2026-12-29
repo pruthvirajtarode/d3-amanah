@@ -205,18 +205,19 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
           count: liveCounts.ordersCount,
           countTone: 'neutral' as const,
         },
-        {
-          to: '/admin/payments',
-          label: 'Payments Ledger',
-          icon: CreditCard,
-          count: liveCounts.pendingPaynow.length > 0 ? liveCounts.pendingPaynow.length : undefined,
-          countTone: 'amber' as const,
-        },
         ...(featureAllowed('operations_finance_pl') &&
         (session?.role === 'd3_super_admin' ||
           session?.role === 'agency_admin' ||
           session?.role === 'finance_staff')
-          ? [{ to: '/admin/finance', label: 'Operations & Finance', icon: BarChart3 }]
+          ? [
+              {
+                to: '/admin/finance',
+                label: 'Operations & Finance',
+                icon: BarChart3,
+                count: liveCounts.pendingPaynow.length > 0 ? liveCounts.pendingPaynow.length : undefined,
+                countTone: 'amber' as const,
+              },
+            ]
           : []),
       ],
     },
@@ -849,7 +850,7 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
                           {liveCounts.pendingPaynow.map((pm) => (
                             <Link
                               key={pm.id}
-                              to="/admin/payments"
+                              to="/admin/finance?tab=payments"
                               onClick={() => setNotifOpen(false)}
                               className="flex items-start gap-2.5 p-3 hover:bg-[#F4F6FB] transition-colors"
                             >

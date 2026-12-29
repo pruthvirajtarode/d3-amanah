@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ArrowDownLeft,
   ArrowRightLeft,
@@ -9,6 +10,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  CreditCard,
   Download,
   FileSpreadsheet,
   FileText,
@@ -42,6 +44,7 @@ import {
 } from 'recharts';
 import { jsPDF } from 'jspdf';
 import { AdminLayout } from '../components/Layout';
+import { PaymentsLedgerPanel } from './PaymentsPage';
 import { SEED_STATE } from '../data/seedData';
 import { useAmanah } from '../context/AmanahContext';
 import {
@@ -71,7 +74,16 @@ const BUCKET_COLOR_PRESETS = [
   '#84CC16',
 ];
 
-type FinanceSubTab = 'pnl' | 'expenses' | 'unit_econ' | 'growth_ltv';
+type FinanceSubTab = 'pnl' | 'expenses' | 'unit_econ' | 'growth_ltv' | 'payments';
+
+const INCOME_CATEGORIES = [
+  'SaaS Subscription',
+  'Setup / Onboarding Fee',
+  'Custom Development',
+  'Consulting / Retainer',
+  'Partner Reimbursement',
+  'Other Income',
+];
 
 export const OperationsFinancePage: React.FC = () => {
   const {
@@ -115,7 +127,35 @@ export const OperationsFinancePage: React.FC = () => {
     setCategoryFilter('all');
   }, [scopeTenantId]);
 
-  const [tab, setTab] = useState<FinanceSubTab>('pnl');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab');
+  const [tab, setTab] = useState<FinanceSubTab>(
+    initialTab === 'payments' ||
+      initialTab === 'expenses' ||
+      initialTab === 'unit_econ' ||
+      initialTab === 'growth_ltv'
+      ? initialTab
+      : 'pnl'
+  );
+  useEffect(() => {
+    const qp = searchParams.get('tab');
+    if (
+      qp === 'pnl' ||
+      qp === 'expenses' ||
+      qp === 'unit_econ' ||
+      qp === 'growth_ltv' ||
+      qp === 'payments'
+    ) {
+      setTab(qp);
+    }
+  }, [searchParams]);
+
+  const handleTabChange = (next: FinanceSubTab) => {
+    setTab(next);
+    const copy = new URLSearchParams(searchParams);
+    copy.set('tab', next);
+    setSearchParams(copy, { replace: true });
+  };
   const [basisMode, setBasisMode] = useState<'cash' | 'accrued'>('accrued');
   const [ltvDisplayMode, setLtvDisplayMode] = useState<'gross_profit' | 'revenue'>('gross_profit');
   const [categoryFilter, setCategoryFilter] = useState<ExpenseCategory | 'all'>('all');
@@ -154,6 +194,7 @@ export const OperationsFinancePage: React.FC = () => {
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
   const [formDate, setFormDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [formEntryType, setFormEntryType] = useState<'expense' | 'income'>('expense');
   const [formCategory, setFormCategory] = useState<ExpenseCategory>('cogs');
   const [formProgrammeId, setFormProgrammeId] = useState<string>('');
   const [formDescription, setFormDescription] = useState('');
@@ -238,9 +279,17 @@ export const OperationsFinancePage: React.FC = () => {
       .sort((a, b) => (b.deleted_at || '').localeCompare(a.deleted_at || ''));
   }, [scopedExpensesRaw]);
 
-  const tenantExpenses = useMemo(() => {
+  const tenantEntriesInRange = useMemo(() => {
     return scopedExpensesAllTime.filter((e) => matchesDateRange(e.date));
   }, [scopedExpensesAllTime, matchesDateRange]);
+
+  const tenantExpenses = useMemo(() => {
+    return tenantEntriesInRange.filter((e) => e.entry_type !== 'income');
+  }, [tenantEntriesInRange]);
+
+  const manualIncomeEntries = useMemo(() => {
+    return tenantEntriesInRange.filter((e) => e.entry_type === 'income');
+  }, [tenantEntriesInRange]);
 
   // Auto-synced Income rows for the unified Income / Expense Ledger
   const autoIncomeRows = useMemo(() => {
@@ -384,9 +433,14 @@ export const OperationsFinancePage: React.FC = () => {
   );
 
   const pnl = useMemo(() => {
-    const base = calculateLivePnL(tenantOrders, tenantExpenses, tenantProgrammes, basisMode, customBuckets);
+    const base = calculateLivePnL(tenantOrders, tenantEntriesInRange, tenantProgrammes, basisMode, customBuckets);
     if (!isSuperAdminGlobal) return base;
-    const grossRevenue = activeSaasMrr;
+    const activeManualIncomeTotal = (
+      basisMode === 'cash'
+        ? manualIncomeEntries.filter((e) => e.payment_status === 'paid')
+        : manualIncomeEntries
+    ).reduce((sum, e) => sum + e.amount, 0);
+    const grossRevenue = activeSaasMrr + activeManualIncomeTotal;
     const grossProfit = grossRevenue - base.totalCogs;
     const grossMarginPct = grossRevenue > 0 ? Number(((grossProfit / grossRevenue) * 100).toFixed(1)) : 0;
     const netProfit = grossProfit - base.totalOpex;
@@ -399,7 +453,16 @@ export const OperationsFinancePage: React.FC = () => {
       netProfit,
       netMarginPct,
     };
-  }, [tenantOrders, tenantExpenses, tenantProgrammes, basisMode, customBuckets, isSuperAdminGlobal, activeSaasMrr]);
+  }, [
+    tenantOrders,
+    tenantEntriesInRange,
+    manualIncomeEntries,
+    tenantProgrammes,
+    basisMode,
+    customBuckets,
+    isSuperAdminGlobal,
+    activeSaasMrr,
+  ]);
 
   const unitEconRows = useMemo(
     () => calculateProgrammeUnitEconomics(tenantOrders, tenantExpenses, tenantProgrammes, basisMode),
@@ -456,10 +519,11 @@ export const OperationsFinancePage: React.FC = () => {
     [pnl]
   );
 
-  const openNewExpense = () => {
+  const openNewExpense = (entryType: 'expense' | 'income' = 'expense') => {
     setEditingExpenseId(null);
+    setFormEntryType(entryType);
     setFormDate(new Date().toISOString().slice(0, 10));
-    setFormCategory('cogs');
+    setFormCategory(entryType === 'income' ? INCOME_CATEGORIES[0] : 'cogs');
     setFormProgrammeId('');
     setFormDescription('');
     setFormVendor('');
@@ -479,6 +543,7 @@ export const OperationsFinancePage: React.FC = () => {
 
   const openEditExpense = (exp: ExpenseEntry) => {
     setEditingExpenseId(exp.id);
+    setFormEntryType(exp.entry_type === 'income' ? 'income' : 'expense');
     setFormDate(exp.date);
     setFormCategory(exp.category);
     setFormProgrammeId(exp.programme_id || '');
@@ -500,6 +565,7 @@ export const OperationsFinancePage: React.FC = () => {
 
   const openDuplicateExpense = (exp: ExpenseEntry) => {
     setEditingExpenseId(null);
+    setFormEntryType(exp.entry_type === 'income' ? 'income' : 'expense');
     setFormDate(new Date().toISOString().slice(0, 10));
     setFormCategory(exp.category);
     setFormProgrammeId(exp.programme_id || '');
@@ -646,6 +712,7 @@ export const OperationsFinancePage: React.FC = () => {
     const payload = {
       tenant_id: tenantId,
       date: formDate,
+      entry_type: formEntryType,
       category: formCategory,
       programme_id: formProgrammeId || undefined,
       description: formDescription.trim(),
@@ -831,6 +898,7 @@ export const OperationsFinancePage: React.FC = () => {
               { id: 'expenses', label: '2. Income / Expense Ledger', icon: Receipt },
               { id: 'unit_econ', label: isSuperAdminGlobal ? '3. SaaS Plan Breakdown' : '3. Unit Economics', icon: Calculator },
               { id: 'growth_ltv', label: '4. Customer Growth & LTV', icon: Users },
+              { id: 'payments', label: '5. Payments Ledger', icon: CreditCard },
             ].map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
@@ -838,7 +906,7 @@ export const OperationsFinancePage: React.FC = () => {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setTab(item.id as FinanceSubTab)}
+                  onClick={() => handleTabChange(item.id as FinanceSubTab)}
                   className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
                     active
                       ? 'bg-[#0D113E] text-white shadow-xs'
@@ -884,7 +952,16 @@ export const OperationsFinancePage: React.FC = () => {
 
             <button
               type="button"
-              onClick={openNewExpense}
+              onClick={() => openNewExpense('income')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors"
+            >
+              <ArrowDownLeft className="w-4 h-4" />
+              <span>Log Income</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openNewExpense('expense')}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] text-xs font-bold shadow-xs transition-colors"
             >
               <Plus className="w-4 h-4" />
@@ -1212,8 +1289,8 @@ export const OperationsFinancePage: React.FC = () => {
               <div className="inline-flex items-center rounded-xl bg-white border border-[#E2E8F0] p-1 text-xs font-semibold shadow-xs">
                 {(
                   [
-                    { id: 'all', label: `All (${autoIncomeRows.length + tenantExpenses.length})` },
-                    { id: 'income', label: `Income (${autoIncomeRows.length})` },
+                    { id: 'all', label: `All (${autoIncomeRows.length + manualIncomeEntries.length + tenantExpenses.length})` },
+                    { id: 'income', label: `Income (${autoIncomeRows.length + manualIncomeEntries.length})` },
                     { id: 'expense', label: `Expenses (${tenantExpenses.length})` },
                   ] as const
                 ).map((opt) => (
@@ -1365,6 +1442,88 @@ export const OperationsFinancePage: React.FC = () => {
                           </td>
                           <td className="px-4 py-3 text-right text-[10px] font-semibold text-slate-400 whitespace-nowrap">
                             Auto-Synced
+                          </td>
+                        </tr>
+                      ))}
+
+                    {ledgerTypeFilter !== 'expense' &&
+                      manualIncomeEntries.map((inc) => (
+                        <tr key={inc.id} className="bg-emerald-50/25 hover:bg-emerald-50/55">
+                          <td className="px-4 py-3 font-mono-code text-slate-600 whitespace-nowrap">
+                            {inc.date}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white">
+                              <ArrowDownLeft className="w-3 h-3" />
+                              <span>{String(inc.category)}</span>
+                            </span>
+                            <div className="text-[11px] text-emerald-700 font-medium mt-1">
+                              Manual Income
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-[#0D113E]">{inc.description}</span>
+                              {inc.is_recurring && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                                  <Repeat className="w-2.5 h-2.5" />
+                                  <span>Recurring</span>
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500">From: {inc.vendor}</div>
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono-code font-bold text-emerald-700 whitespace-nowrap">
+                            +{formatCurrency(inc.amount, inc.currency)}
+                          </td>
+                          <td className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateExpense(inc.id, {
+                                  payment_status:
+                                    inc.payment_status === 'paid' ? 'pending_payable' : 'paid',
+                                })
+                              }
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                inc.payment_status === 'paid'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-amber-50 text-amber-800 border border-amber-200'
+                              }`}
+                            >
+                              {inc.payment_status === 'paid' ? (
+                                <CheckCircle2 className="w-3 h-3" />
+                              ) : (
+                                <Clock className="w-3 h-3" />
+                              )}
+                              {inc.payment_status === 'paid' ? 'Received' : 'Pending'}
+                            </button>
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => openDuplicateExpense(inc)}
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 mr-1"
+                              title="Duplicate income entry"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditExpense(inc)}
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-[#0D113E] hover:bg-slate-100 mr-1"
+                              title="Edit income entry"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteExpense(inc.id)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                              title="Move to Trash"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -1840,9 +1999,23 @@ export const OperationsFinancePage: React.FC = () => {
             </div>
           </div>
         )}
+        {/* ==================== TAB 5: PAYMENTS & DIRECT SETTLEMENT LEDGER ==================== */}
+        {tab === 'payments' && (
+          <div className="space-y-4">
+            {isSuperAdminGlobal && (
+              <div className="p-3.5 rounded-2xl bg-[#F4F6FB] border border-[#CBD5E1] text-xs text-slate-700 flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-[#0D113E] shrink-0" />
+                <span>
+                  Viewing PayNow / direct settlement reconciliations. Switch into a specific agency sub-account from the left sidebar to reconcile that agency&apos;s participant payments.
+                </span>
+              </div>
+            )}
+            <PaymentsLedgerPanel />
+          </div>
+        )}
       </div>
 
-      {/* ==================== ADD / EDIT EXPENSE MODAL ==================== */}
+      {/* ==================== ADD / EDIT EXPENSE OR INCOME MODAL ==================== */}
       {expenseModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0D113E]/60 backdrop-blur-xs"
@@ -1852,9 +2025,17 @@ export const OperationsFinancePage: React.FC = () => {
             className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="sticky top-0 z-10 px-5 py-4 bg-[#0D113E] text-white flex items-center justify-between">
+            <div
+              className={`sticky top-0 z-10 px-5 py-4 text-white flex items-center justify-between ${
+                formEntryType === 'income' ? 'bg-emerald-700' : 'bg-[#0D113E]'
+              }`}
+            >
               <h3 className="font-heading font-bold text-sm">
-                {editingExpenseId ? 'Edit Expense Entry' : 'Log Expense / Supplier Cost'}
+                {editingExpenseId
+                  ? `Edit ${formEntryType === 'income' ? 'Income' : 'Expense'} Entry`
+                  : formEntryType === 'income'
+                  ? 'Log Income / Revenue Entry'
+                  : 'Log Expense / Cost'}
               </h3>
               <button
                 type="button"
@@ -1866,6 +2047,44 @@ export const OperationsFinancePage: React.FC = () => {
               </button>
             </div>
             <form onSubmit={handleSaveExpense} className="p-5 space-y-3.5 text-xs">
+              {/* Entry Type Toggle: Expense vs Income */}
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F4F6FB] border border-[#E2E8F0]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormEntryType('expense');
+                    if (INCOME_CATEGORIES.includes(String(formCategory))) {
+                      setFormCategory('cogs');
+                    }
+                  }}
+                  className={`py-2 rounded-lg font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                    formEntryType === 'expense'
+                      ? 'bg-[#0D113E] text-[#F5C518]'
+                      : 'text-slate-600 hover:text-[#0D113E]'
+                  }`}
+                >
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                  <span>Expense (Outgoing)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormEntryType('income');
+                    if (!INCOME_CATEGORIES.includes(String(formCategory))) {
+                      setFormCategory(INCOME_CATEGORIES[0]);
+                    }
+                  }}
+                  className={`py-2 rounded-lg font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                    formEntryType === 'income'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-slate-600 hover:text-emerald-700'
+                  }`}
+                >
+                  <ArrowDownLeft className="w-3.5 h-3.5" />
+                  <span>Income (Incoming)</span>
+                </button>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Date</label>
@@ -1880,8 +2099,10 @@ export const OperationsFinancePage: React.FC = () => {
                 </div>
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block font-semibold text-slate-700">Cost Bucket</label>
-                    {isSuperAdmin && (
+                    <label className="block font-semibold text-slate-700">
+                      {formEntryType === 'income' ? 'Income Source' : 'Cost Bucket'}
+                    </label>
+                    {isSuperAdmin && formEntryType === 'expense' && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1900,12 +2121,18 @@ export const OperationsFinancePage: React.FC = () => {
                     onChange={(e) => setFormCategory(e.target.value as ExpenseCategory)}
                     className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]"
                   >
-                    {allBucketKeys.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {allBucketMeta[cat].label}
-                        {allBucketMeta[cat].isCustom ? ' (Custom)' : ''}
-                      </option>
-                    ))}
+                    {formEntryType === 'income'
+                      ? INCOME_CATEGORIES.map((incCat) => (
+                          <option key={incCat} value={incCat}>
+                            {incCat}
+                          </option>
+                        ))
+                      : allBucketKeys.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {allBucketMeta[cat].label}
+                            {allBucketMeta[cat].isCustom ? ' (Custom)' : ''}
+                          </option>
+                        ))}
                   </select>
                 </div>
               </div>
@@ -2149,8 +2376,8 @@ export const OperationsFinancePage: React.FC = () => {
                     onChange={(e) => setFormStatus(e.target.value as 'paid' | 'pending_payable')}
                     className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]"
                   >
-                    <option value="paid">Paid</option>
-                    <option value="pending_payable">Pending Payable</option>
+                    <option value="paid">{formEntryType === 'income' ? 'Received' : 'Paid'}</option>
+                    <option value="pending_payable">{formEntryType === 'income' ? 'Pending Receipt' : 'Pending Payable'}</option>
                   </select>
                 </div>
               </div>
@@ -2203,7 +2430,11 @@ export const OperationsFinancePage: React.FC = () => {
                   type="submit"
                   className="px-4 py-2 rounded-xl bg-[#F5C518] hover:bg-[#EAB308] text-[#0D113E] font-bold"
                 >
-                  {editingExpenseId ? 'Save Changes' : 'Save Expense Entry'}
+                  {editingExpenseId
+                    ? 'Save Changes'
+                    : formEntryType === 'income'
+                    ? 'Save Income Entry'
+                    : 'Save Expense Entry'}
                 </button>
               </div>
             </form>
