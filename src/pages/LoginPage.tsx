@@ -17,7 +17,7 @@ import { useAmanah } from '../context/AmanahContext';
 type AccessMode = 'admin' | 'farm' | 'participant';
 
 const PLATFORM_PILLS = [
-  'Qurban 1448H',
+  'Qurban',
   'Aqiqah',
   '1/7 Share Pooling',
   'PayNow Ledger',
@@ -147,7 +147,7 @@ export const LoginPage: React.FC = () => {
           <div className="w-16 h-0.5 rounded-full bg-gradient-to-r from-transparent via-[#F5C518] to-transparent mb-5" />
 
           <p className="text-sm text-white/75 leading-relaxed max-w-md mb-7">
-            A complete platform built in Singapore by Daredevil Digital to manage Qurban 1448H
+            A complete platform built in Singapore by Daredevil Digital to manage Qurban
             registrations, 1/7 share pooling, payments, deliveries, and QR digital certificates.
           </p>
 
@@ -192,17 +192,14 @@ export const LoginPage: React.FC = () => {
 
             <div className="p-6 sm:p-8">
               {/* Brand Header Lockup */}
-              <div className="flex items-center justify-between gap-3 mb-6">
-                <div className="h-12 rounded-xl bg-white border border-[#E2E8F0] shadow-xs px-2.5 py-1 flex items-center justify-center">
+              <div className="flex items-center justify-center mb-6">
+                <div className="h-12 rounded-xl bg-white border border-[#E2E8F0] shadow-xs px-3 py-1 flex items-center justify-center">
                   <img
                     src="/d3-amanah-logo.png"
                     alt="D3 Amanah Islamic Operations Cloud by Daredevil Digital"
                     className="h-full w-auto object-contain"
                   />
                 </div>
-                <span className="px-2.5 py-1 rounded-full bg-[#F4F6FB] border border-[#E2E8F0] text-[10px] font-bold uppercase tracking-widest text-[#0D113E] shrink-0">
-                  1448H
-                </span>
               </div>
 
               {/* Refined Typography Heading */}
