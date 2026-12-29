@@ -13,6 +13,7 @@ import {
   Upload,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import { AdminLayout } from '../components/Layout';
 import { AnimatedCounter } from '../components/AnimatedCounter';
@@ -758,13 +759,24 @@ export const OrdersPage: React.FC = () => {
             className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-md p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <div>
-              <h3 className="font-heading font-bold text-lg text-[#0D113E]">
-                Edit Participant Details
-              </h3>
-              <p className="text-xs text-slate-500">
-                Order <span className="font-mono-code font-bold text-[#0D113E]">{editingOrder.orderRef}</span>. Updates sync across Order, Delivery, Payment & QR Certificate.
-              </p>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="font-heading font-bold text-lg text-[#0D113E]">
+                  Edit Participant Details
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Order <span className="font-mono-code font-bold text-[#0D113E]">{editingOrder.orderRef}</span>. Updates sync across Order, Delivery, Payment & QR Certificate.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingOrder(null)}
+                aria-label="Close modal"
+                title="Close"
+                className="p-1.5 rounded-xl border border-[#E2E8F0] text-slate-500 hover:text-[#0D113E] hover:bg-[#F4F6FB] shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
             <form
               onSubmit={(e) => {
@@ -1016,11 +1028,29 @@ export const OrdersPage: React.FC = () => {
 
       {/* Create Order Modal */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 bg-[#0D113E]/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-6">
-            <h3 className="font-heading font-bold text-lg text-[#0D113E] mb-4">
-              Create Manual Order
-            </h3>
+        <div
+          className="fixed inset-0 z-50 bg-[#0D113E]/60 flex items-center justify-center p-4"
+          onClick={() => setShowCreate(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 bg-white/95 backdrop-blur border-b border-[#E2E8F0] px-6 py-4 flex items-center justify-between gap-2">
+              <h3 className="font-heading font-bold text-lg text-[#0D113E]">
+                Create Manual Order
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowCreate(false)}
+                aria-label="Close modal"
+                title="Close"
+                className="p-1.5 rounded-xl border border-[#E2E8F0] text-slate-500 hover:text-[#0D113E] hover:bg-[#F4F6FB] shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-6">
             {formError && (
               <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
                 {formError}
@@ -1273,6 +1303,7 @@ export const OrdersPage: React.FC = () => {
                 </button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}

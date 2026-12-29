@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Download, Layers, Lock, Plus, Printer, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Download, Layers, Lock, Plus, Printer, ShieldCheck, X } from 'lucide-react';
 import { AdminLayout } from '../components/Layout';
 import { useAmanah } from '../context/AmanahContext';
 import { exportToCsv, formatCurrency } from '../lib/domainEngine';
@@ -382,11 +382,28 @@ export const QuotasPoolingPage: React.FC = () => {
 
       {/* Add Programme Modal */}
       {showNewProg && (
-        <div className="fixed inset-0 z-50 bg-[#0D113E]/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-lg p-6">
-            <h3 className="font-heading font-bold text-lg text-[#0D113E] mb-4">
-              Add Qurban / Aqiqah Programme
-            </h3>
+        <div
+          className="fixed inset-0 z-50 bg-[#0D113E]/60 flex items-center justify-center p-4"
+          onClick={() => setShowNewProg(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-lg p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <h3 className="font-heading font-bold text-lg text-[#0D113E]">
+                Add Qurban / Aqiqah Programme
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowNewProg(false)}
+                aria-label="Close modal"
+                title="Close"
+                className="p-1.5 rounded-xl border border-[#E2E8F0] text-slate-500 hover:text-[#0D113E] hover:bg-[#F4F6FB] shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
             <form onSubmit={handleCreateProgramme} className="space-y-3.5">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">Programme Name</label>

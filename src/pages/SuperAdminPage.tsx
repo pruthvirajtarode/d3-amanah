@@ -1678,9 +1678,30 @@ export const SuperAdminPage: React.FC = () => {
 
       {/* Permanent Sub-Account Deletion Confirmation Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-[#0D113E]/70 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-rose-200 shadow-2xl w-full max-w-md p-6 space-y-4">
-            <div className="flex items-start gap-3">
+        <div
+          className="fixed inset-0 z-50 bg-[#0D113E]/70 flex items-center justify-center p-4"
+          onClick={() => {
+            setDeleteTarget(null);
+            setDeleteConfirmText('');
+          }}
+        >
+          <div
+            className="bg-white rounded-2xl border border-rose-200 shadow-2xl w-full max-w-md p-6 space-y-4 relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteTarget(null);
+                setDeleteConfirmText('');
+              }}
+              aria-label="Close delete modal"
+              title="Close"
+              className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-[#0D113E] hover:bg-[#F4F6FB] transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <div className="flex items-start gap-3 pr-8">
               <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
                 <Trash2 className="w-5 h-5" />
               </div>
@@ -1736,14 +1757,34 @@ export const SuperAdminPage: React.FC = () => {
 
       {/* Create / Edit White-Label Tenant Modal */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 bg-[#0D113E]/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto p-6">
-            <h3 className="font-heading font-bold text-lg text-[#0D113E] mb-1">
-              {editingTenant ? 'Edit Agency White-Label Configuration' : 'Provision New Agency Sub-Account'}
-            </h3>
-            <p className="text-xs text-slate-500 mb-5">
-              Changes dynamically theme the agency workspace, booking storefront, participant portal, and QR certificates.
-            </p>
+        <div
+          className="fixed inset-0 z-50 bg-[#0D113E]/60 flex items-center justify-center p-4"
+          onClick={() => setShowCreate(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 bg-white/95 backdrop-blur border-b border-[#E2E8F0] px-6 py-4 flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-heading font-bold text-lg text-[#0D113E]">
+                  {editingTenant ? 'Edit Agency White-Label Configuration' : 'Provision New Agency Sub-Account'}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Changes dynamically theme the agency workspace, booking storefront, participant portal, and QR certificates.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCreate(false)}
+                aria-label="Close modal"
+                title="Close"
+                className="p-2 rounded-xl border border-[#E2E8F0] text-slate-500 hover:text-[#0D113E] hover:bg-[#F4F6FB] transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-6">
             <form onSubmit={handleSave} className="space-y-4">
               <div className="grid sm:grid-cols-2 gap-3">
                 <div>
@@ -2147,6 +2188,7 @@ export const SuperAdminPage: React.FC = () => {
                 </button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}

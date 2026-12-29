@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Smartphone,
   UserCheck,
+  X,
 } from 'lucide-react';
 import { useAmanah } from '../context/AmanahContext';
 import type { Livestock } from '../types/amanah';
@@ -502,16 +503,27 @@ export const FarmPwaPage: React.FC = () => {
             className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-md p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB]">
-                {activeAction.animal.animal_code} | {activeAction.animal.beneficiary_name}
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB]">
+                  {activeAction.animal.animal_code} | {activeAction.animal.beneficiary_name}
+                </div>
+                <h3 className="font-heading font-bold text-base text-[#0D113E]">
+                  {activeAction.type === 'rfid' && 'Update Ear Tag / RFID'}
+                  {activeAction.type === 'weight' && 'Log Live Weight (kg)'}
+                  {activeAction.type === 'media' && 'Upload Slaughter Proof Photo'}
+                  {activeAction.type === 'slaughter' && 'Confirm Shariah Slaughter'}
+                </h3>
               </div>
-              <h3 className="font-heading font-bold text-base text-[#0D113E]">
-                {activeAction.type === 'rfid' && 'Update Ear Tag / RFID'}
-                {activeAction.type === 'weight' && 'Log Live Weight (kg)'}
-                {activeAction.type === 'media' && 'Upload Slaughter Proof Photo'}
-                {activeAction.type === 'slaughter' && 'Confirm Shariah Slaughter'}
-              </h3>
+              <button
+                type="button"
+                onClick={() => setActiveAction(null)}
+                aria-label="Close modal"
+                title="Close"
+                className="p-1.5 rounded-xl border border-[#E2E8F0] text-slate-500 hover:text-[#0D113E] hover:bg-[#F4F6FB] shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
             {activeAction.type === 'media' ? (

@@ -12,6 +12,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { useAmanah } from '../context/AmanahContext';
 import { TIER_PRICING_SGD, formatCurrency } from '../lib/domainEngine';
@@ -641,13 +642,24 @@ export const SuperAdminLeadCrm: React.FC<{ onConverted?: (tenantName: string) =>
             className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <div>
-              <h3 className="font-heading font-bold text-lg text-[#0D113E]">
-                Create Custom D3 Amanah Lead Card
-              </h3>
-              <p className="text-xs text-slate-500">
-                Manually add a Singapore Mosque, Qurban agency, or Umrah prospect into your isolated pipeline.
-              </p>
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="font-heading font-bold text-lg text-[#0D113E]">
+                  Create Custom D3 Amanah Lead Card
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Manually add a Singapore Mosque, Qurban agency, or Umrah prospect into your isolated pipeline.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                aria-label="Close modal"
+                title="Close"
+                className="p-1.5 rounded-xl border border-[#E2E8F0] text-slate-500 hover:text-[#0D113E] hover:bg-[#F4F6FB] shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
             <form onSubmit={handleCreateManualCard} className="space-y-3">
               <div>

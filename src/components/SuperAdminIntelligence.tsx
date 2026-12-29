@@ -1780,9 +1780,20 @@ export const SuperAdminRoadmapBoard: React.FC = () => {
             className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-lg p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="font-heading font-bold text-lg text-[#0D113E] mb-3">
-              Edit Rollout Feature &amp; Target Quarter
-            </h3>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h3 className="font-heading font-bold text-lg text-[#0D113E]">
+                Edit Rollout Feature &amp; Target Quarter
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                aria-label="Close modal"
+                title="Close"
+                className="p-1.5 rounded-xl border border-[#E2E8F0] text-slate-500 hover:text-[#0D113E] hover:bg-[#F4F6FB] shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
             <form onSubmit={handleSaveEdit} className="space-y-3.5">
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -1866,14 +1877,33 @@ export const SuperAdminRoadmapBoard: React.FC = () => {
 
       {/* Add Manual Rollout Feature Modal */}
       {showAdd && (
-        <div className="fixed inset-0 z-50 bg-[#0D113E]/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-lg p-6">
-            <h3 className="font-heading font-bold text-lg text-[#0D113E] mb-1">
-              Add Manual Rollout Feature
-            </h3>
-            <p className="text-xs text-slate-500 mb-4">
-              Visible only to D3 Super Admin and synced live to your Supabase cloud workspace.
-            </p>
+        <div
+          className="fixed inset-0 z-50 bg-[#0D113E]/60 flex items-center justify-center p-4"
+          onClick={() => setShowAdd(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E2E8F0] shadow-2xl w-full max-w-lg p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2 mb-4">
+              <div>
+                <h3 className="font-heading font-bold text-lg text-[#0D113E] mb-1">
+                  Add Manual Rollout Feature
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Visible only to D3 Super Admin and synced live to your Supabase cloud workspace.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAdd(false)}
+                aria-label="Close modal"
+                title="Close"
+                className="p-1.5 rounded-xl border border-[#E2E8F0] text-slate-500 hover:text-[#0D113E] hover:bg-[#F4F6FB] shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
             <form onSubmit={handleAdd} className="space-y-3.5">
               <div className="grid grid-cols-3 gap-3">
                 <div>
