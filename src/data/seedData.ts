@@ -15,7 +15,7 @@ export const SEED_STATE: AmanahState = {
       whatsapp_number: '+65 8812 3400',
       custom_domain: 'qurban.d3amanah.sg',
       plan_tier: 'Enterprise',
-      monthly_fee_sgd: 699,
+      monthly_fee_sgd: 649,
       enabled_features: {
         public_storefront: true,
         share_pooling_1_7: true,
@@ -71,7 +71,7 @@ export const SEED_STATE: AmanahState = {
       whatsapp_number: '+65 8901 2245',
       custom_domain: 'alhuda.d3amanah.com',
       plan_tier: 'Starter',
-      monthly_fee_sgd: 149,
+      monthly_fee_sgd: 249,
       enabled_features: {
         public_storefront: true,
         share_pooling_1_7: false,

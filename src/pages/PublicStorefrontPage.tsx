@@ -131,7 +131,7 @@ export const PublicStorefrontPage: React.FC = () => {
             <img
               src={
                 !tenant.logo_url || tenant.logo_url === '/d3-logo.png'
-                  ? '/d3-amanah-logo.png'
+                  ? '/d3-ribbon-mark.png'
                   : tenant.logo_url
               }
               alt={tenant.brand_name}
@@ -463,7 +463,7 @@ export const PublicStorefrontPage: React.FC = () => {
               <div className="p-4 rounded-xl bg-[#0D113E] text-white flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="text-[11px] text-white/70 uppercase font-bold">
-                    {tenant.country === 'MY' ? 'DuitNow / Bank Reference' : 'Singapore PayNow UEN'}
+                    {tenant.country === 'MY' ? 'DuitNow / Bank Reference' : 'PayNow / Transfer UEN'}
                   </div>
                   <div className="font-mono-code font-bold text-lg text-[#F5C518]">
                     {tenant.paynow_uen || '202412345D'}
@@ -498,6 +498,10 @@ export const PublicStorefrontPage: React.FC = () => {
                     <input type="file" accept="image/*,.pdf" onChange={handleReceiptUpload} className="hidden" />
                   </label>
                 </div>
+              </div>
+
+              <div className="text-[11px] text-slate-500">
+                Every payment reference and receipt upload is saved inside one organised ledger for verification.
               </div>
 
               <button

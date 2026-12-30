@@ -19,9 +19,9 @@ import type {
 import { verifyWebhookSignature } from './security';
 
 export const TIER_PRICING_SGD: Record<PlanTier, number> = {
-  Starter: 149,
+  Starter: 249,
   Growth: 349,
-  Enterprise: 699,
+  Enterprise: 649,
 };
 
 export const TIER_SETUP_FEE_SGD: Record<PlanTier, number> = {
@@ -35,17 +35,17 @@ export const TIER_ANNUAL_QUOTA: Record<
   { shareCapLabel: string; overageLabel: string; whatsappPoolLabel: string }
 > = {
   Starter: {
-    shareCapLabel: 'Up to 250 shares / yr',
+    shareCapLabel: 'Up to 250 shares / units per yr',
     overageLabel: 'S$2.00 / extra order',
     whatsappPoolLabel: '1,250 utility alerts / yr (then S$0.04/msg)',
   },
   Growth: {
-    shareCapLabel: 'Up to 1,500 shares / yr',
+    shareCapLabel: 'Up to 1,500 shares / units per yr',
     overageLabel: 'S$1.50 / extra order',
     whatsappPoolLabel: '7,500 utility alerts / yr (then S$0.035/msg)',
   },
   Enterprise: {
-    shareCapLabel: 'Unlimited shares (6,000+)',
+    shareCapLabel: '1,501++ shares / units per yr',
     overageLabel: 'S$1.00 / extra order',
     whatsappPoolLabel: 'Direct Meta Billing + S$0.01/msg fee',
   },
@@ -100,10 +100,10 @@ export const SAAS_FEATURE_CATALOG: {
   {
     key: 'public_storefront',
     label: 'White-Label Booking Storefront',
-    description: 'Branded mobile booking website with live country quotas & PayNow UEN',
+    description: 'Branded mobile booking website for Qurban, Aqiqah, food pack drives & aid initiatives',
     minTier: 'Starter',
     tierNote: {
-      Starter: 'Included (D3 subdomain)',
+      Starter: 'Included (Hosted subdomain)',
       Growth: 'Included (Custom Domain)',
       Enterprise: 'Included (Multi-brand)',
     },

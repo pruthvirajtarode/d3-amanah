@@ -94,7 +94,7 @@ export const ParticipantPortalPage: React.FC = () => {
             <img
               src={
                 !activeTenant?.logo_url || activeTenant.logo_url === '/d3-logo.png'
-                  ? '/d3-amanah-logo.png'
+                  ? '/d3-ribbon-mark.png'
                   : activeTenant.logo_url
               }
               alt={activeTenant?.brand_name}

@@ -114,10 +114,10 @@ export const SuperAdminPage: React.FC = () => {
     setup_fee_sgd: TIER_SETUP_FEE_SGD[tier],
     tagline:
       tier === 'Starter'
-        ? 'Everything a small agency needs to ditch spreadsheets'
+        ? 'Lean teams moving off spreadsheets & manual DMs'
         : tier === 'Growth'
-        ? 'Complete Qurban & Aqiqah automation for SG agencies'
-        : 'High-volume charities & custom website integrations',
+        ? 'Growing teams scaling year-round campaigns & drives'
+        : 'High-volume organisations & multi-brand operators',
     share_cap_label: TIER_ANNUAL_QUOTA[tier].shareCapLabel,
     overage_label: TIER_ANNUAL_QUOTA[tier].overageLabel,
     whatsapp_pool_label: TIER_ANNUAL_QUOTA[tier].whatsappPoolLabel,
@@ -707,7 +707,7 @@ export const SuperAdminPage: React.FC = () => {
                     </p>
                   </div>
                   <div className="flex items-center gap-3 text-[11px] font-semibold">
-                    {(['Starter', 'Growth', 'Enterprise'] as PlanTier[]).map((tier) => (
+                    {(['Enterprise', 'Growth', 'Starter'] as PlanTier[]).map((tier) => (
                       <span key={tier} className="inline-flex items-center gap-1.5 text-slate-600">
                         <span
                           className="w-2.5 h-2.5 rounded-sm"
@@ -1198,22 +1198,38 @@ export const SuperAdminPage: React.FC = () => {
               </div>
             </div>
 
+            <div className="mb-4 px-4 py-2.5 rounded-xl bg-white border border-[#E2E8F0] flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-slate-700">
+              <span className="font-bold text-[#0D113E]">Every tier includes:</span>
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                Qurban, Aqiqah, food packs &amp; aid drives
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                Organised payment ledger
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                Self-serve portal &amp; QR PDF certs
+              </span>
+            </div>
+
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               {(
                 [
                   {
-                    tier: 'Starter' as PlanTier,
-                    tagline: 'Everything a small agency needs to ditch spreadsheets',
+                    tier: 'Enterprise' as PlanTier,
+                    tagline: 'High-volume organisations & multi-brand operators',
                     highlight: false,
                   },
                   {
                     tier: 'Growth' as PlanTier,
-                    tagline: 'Complete Qurban & Aqiqah automation for SG/MY agencies',
+                    tagline: 'Growing teams scaling year-round campaigns & drives',
                     highlight: true,
                   },
                   {
-                    tier: 'Enterprise' as PlanTier,
-                    tagline: 'High-volume charities & custom website integrations',
+                    tier: 'Starter' as PlanTier,
+                    tagline: 'Lean teams moving off spreadsheets & manual DMs',
                     highlight: false,
                   },
                 ]
@@ -1426,7 +1442,7 @@ export const SuperAdminPage: React.FC = () => {
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-2">
-                  {(['Starter', 'Growth', 'Enterprise'] as PlanTier[]).map((tier) => (
+                  {(['Enterprise', 'Growth', 'Starter'] as PlanTier[]).map((tier) => (
                     <button
                       key={tier}
                       type="button"
@@ -1843,9 +1859,9 @@ export const SuperAdminPage: React.FC = () => {
                     onChange={(e) => setForm({ ...form, plan_tier: e.target.value as PlanTier })}
                     className="w-full px-3 py-2 rounded-xl border border-[#E2E8F0] text-sm bg-white"
                   >
-                    <option value="Starter">Starter (S$149/mo)</option>
+                    <option value="Enterprise">Enterprise (S$649/mo)</option>
                     <option value="Growth">Growth (S$349/mo)</option>
-                    <option value="Enterprise">Enterprise (S$699/mo)</option>
+                    <option value="Starter">Starter (S$249/mo)</option>
                   </select>
                 </div>
               </div>

@@ -23,7 +23,7 @@ export const VerifyCertificatePage: React.FC = () => {
             <img
               src={
                 !tenant?.logo_url || tenant.logo_url === '/d3-logo.png'
-                  ? '/d3-amanah-logo.png'
+                  ? '/d3-ribbon-mark.png'
                   : tenant.logo_url
               }
               alt={tenant?.brand_name || 'D3 Amanah'}

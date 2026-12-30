@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAmanah } from '../context/AmanahContext';
+import { D3AmanahLogo } from '../components/D3AmanahLogo';
 import {
   clearRateLimit,
   getRateLimitState,
@@ -35,9 +36,9 @@ const DEMO_RATE_KEY = '__d3_demo_access_gate__';
 const PLATFORM_PILLS = [
   'Qurban',
   'Aqiqah',
+  'Food Pack Drives',
   '1/7 Share Pooling',
-  'PayNow Ledger',
-  'Farm PWA',
+  'Payment Ledger',
   'QR Certificates',
 ];
 
@@ -203,13 +204,9 @@ export const LoginPage: React.FC = () => {
         />
 
         <div className="relative z-10 max-w-lg w-full text-center flex flex-col items-center">
-          {/* Centerpiece Official Approved D3 Amanah Horizontal Logo */}
-          <div className="w-full max-w-[340px] sm:max-w-[390px] rounded-2xl bg-white px-5 py-4 shadow-2xl ring-4 ring-white/15 flex items-center justify-center mb-6">
-            <img
-              src="/d3-amanah-logo.png"
-              alt="D3 Amanah Islamic Operations Cloud by Daredevil Digital"
-              className="w-full h-auto object-contain"
-            />
+          {/* Centerpiece Official D3 Ribbon Logo Lockup */}
+          <div className="mb-6">
+            <D3AmanahLogo variant="dark" size="lg" />
           </div>
 
           <h1 className="font-cert text-4xl sm:text-5xl font-bold tracking-tight text-white mb-2">
@@ -217,14 +214,14 @@ export const LoginPage: React.FC = () => {
           </h1>
 
           <p className="font-cert italic text-lg sm:text-xl text-[#F5C518] mb-5">
-            Multi-Tenant Qurban & Aqiqah Operations Cloud
+            Multi-Tenant Campaign & Operations Cloud
           </p>
 
           <div className="w-16 h-0.5 rounded-full bg-gradient-to-r from-transparent via-[#F5C518] to-transparent mb-5" />
 
           <p className="text-sm text-white/75 leading-relaxed max-w-md mb-7">
-            A complete platform built in Singapore by Daredevil Digital to manage Qurban
-            registrations, 1/7 share pooling, payments, deliveries, and QR digital certificates.
+            A unified operations platform by Daredevil Digital for Qurban, Aqiqah, food pack drives,
+            aid initiatives, organised payment tracking, and QR digital certificates.
           </p>
 
           {/* Clean Centered Feature Pills */}
@@ -269,13 +266,7 @@ export const LoginPage: React.FC = () => {
             <div className="p-6 sm:p-8">
               {/* Brand Header Lockup */}
               <div className="flex items-center justify-center mb-6">
-                <div className="h-12 rounded-xl bg-white border border-[#E2E8F0] shadow-xs px-3 py-1 flex items-center justify-center">
-                  <img
-                    src="/d3-amanah-logo.png"
-                    alt="D3 Amanah Islamic Operations Cloud by Daredevil Digital"
-                    className="h-full w-auto object-contain"
-                  />
-                </div>
+                <D3AmanahLogo variant="light" size="md" />
               </div>
 
               {/* Refined Typography Heading */}

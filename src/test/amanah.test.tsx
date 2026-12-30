@@ -370,13 +370,13 @@ describe('D3 Amanah Automated Quality, Security & Domain Suite', () => {
     // Apply Enterprise tier preset
     fireEvent.click(screen.getByText('Upgrade Enterprise'));
     expect(screen.getByTestId('tier').textContent).toBe('Enterprise');
-    expect(screen.getByTestId('mrr').textContent).toBe('699');
+    expect(screen.getByTestId('mrr').textContent).toBe('649');
     expect(screen.getByTestId('webhooks').textContent).toBe('true');
 
     // Apply Starter tier preset
     fireEvent.click(screen.getByText('Downgrade Starter'));
     expect(screen.getByTestId('tier').textContent).toBe('Starter');
-    expect(screen.getByTestId('mrr').textContent).toBe('149');
+    expect(screen.getByTestId('mrr').textContent).toBe('249');
     expect(screen.getByTestId('webhooks').textContent).toBe('false');
   });
 

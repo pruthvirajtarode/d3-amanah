@@ -270,20 +270,27 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
           title={activeTenant?.brand_name || 'D3 Amanah'}
         >
           {isCompact ? (
-            <div className="w-10 h-10 rounded-xl overflow-hidden shadow-sm ring-1 ring-white/25 shrink-0 bg-white p-0.5 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl overflow-hidden shadow-sm ring-1 ring-white/25 shrink-0 bg-white p-1.5 flex items-center justify-center">
               <img
-                src="/d3-amanah-icon.png"
+                src="/d3-ribbon-mark.png"
                 alt="D3 Amanah"
                 className="w-full h-full object-contain"
               />
             </div>
           ) : isSuperAdmin && !isImpersonating ? (
-            <div className="rounded-xl bg-white px-2.5 py-1.5 shadow-sm ring-1 ring-white/20 max-w-[178px]">
+            <div className="flex items-center gap-2.5 px-1 py-1">
               <img
-                src="/d3-amanah-logo.png"
-                alt="D3 Amanah Islamic Operations Cloud by Daredevil Digital"
-                className="w-full h-auto object-contain"
+                src="/d3-ribbon-mark.png"
+                alt="Daredevil Digital D3"
+                className="h-8 w-auto object-contain shrink-0"
               />
+              <div className="w-[1.5px] h-6 bg-white/30 shrink-0" />
+              <div className="leading-none">
+                <div className="font-heading font-extrabold text-[15px] tracking-[0.08em] text-white">
+                  AMANAH
+                </div>
+                <div className="text-[9px] text-white/65 mt-0.5">by Daredevil Digital</div>
+              </div>
             </div>
           ) : (
             <div className="flex items-center gap-2.5 min-w-0">
@@ -291,7 +298,7 @@ export const AdminLayout: React.FC<LayoutProps> = ({ children, title, subtitle }
                 <img
                   src={
                     !activeTenant?.logo_url || activeTenant.logo_url === '/d3-logo.png'
-                      ? '/d3-amanah-logo.png'
+                      ? '/d3-ribbon-mark.png'
                       : activeTenant.logo_url
                   }
                   alt="D3 Amanah Logo"
