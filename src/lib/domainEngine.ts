@@ -19,7 +19,7 @@ import type {
 import { verifyWebhookSignature } from './security';
 
 export const TIER_PRICING_SGD: Record<PlanTier, number> = {
-  Starter: 249,
+  Starter: 149,
   Growth: 349,
   Enterprise: 649,
 };
@@ -32,22 +32,25 @@ export const TIER_SETUP_FEE_SGD: Record<PlanTier, number> = {
 
 export const TIER_ANNUAL_QUOTA: Record<
   PlanTier,
-  { shareCapLabel: string; overageLabel: string; whatsappPoolLabel: string }
+  { shareCapLabel: string; microAidFeeLabel: string; overageLabel: string; whatsappPoolLabel: string }
 > = {
   Starter: {
-    shareCapLabel: 'Up to 250 shares / units per yr',
-    overageLabel: 'S$2.00 / extra order',
-    whatsappPoolLabel: '1,250 utility alerts / yr (then S$0.04/msg)',
+    shareCapLabel: 'Up to 500 high-ticket units per year',
+    microAidFeeLabel: 'Infaq / micro-aid: S$0.50 / order (excluded from quota)',
+    overageLabel: 'S$2.00 / extra unit',
+    whatsappPoolLabel: '1,250 annual WhatsApp alert pool',
   },
   Growth: {
-    shareCapLabel: 'Up to 1,500 shares / units per yr',
-    overageLabel: 'S$1.50 / extra order',
-    whatsappPoolLabel: '7,500 utility alerts / yr (then S$0.035/msg)',
+    shareCapLabel: 'Up to 1,500 high-ticket units per year',
+    microAidFeeLabel: 'Infaq / micro-aid: S$0.35 / order (excluded from quota)',
+    overageLabel: 'S$1.50 / extra unit',
+    whatsappPoolLabel: '7,500 annual WhatsApp alert pool',
   },
   Enterprise: {
-    shareCapLabel: '1,501++ shares / units per yr',
-    overageLabel: 'S$1.00 / extra order',
-    whatsappPoolLabel: 'Direct Meta Billing + S$0.01/msg fee',
+    shareCapLabel: '1,501+ high-ticket units per year',
+    microAidFeeLabel: 'Infaq / micro-aid: S$0.25 / order (excluded from quota)',
+    overageLabel: 'S$1.00 / extra unit',
+    whatsappPoolLabel: 'Direct WhatsApp Business billing',
   },
 };
 
@@ -62,7 +65,7 @@ export const TIER_FEATURE_PRESETS: Record<PlanTier, TenantFeatures> = {
     hmac_webhooks: false,
     whatsapp_automation: true,
     custom_domain_whitelabel: false,
-    operations_finance_pl: false,
+    operations_finance_pl: true,
   },
   Growth: {
     public_storefront: true,
@@ -158,10 +161,11 @@ export const SAAS_FEATURE_CATALOG: {
     key: 'operations_finance_pl',
     label: 'Live P&L, Costing Ledger & CAC/LTV',
     description: 'Owner/Admin P&L (Cash vs Accrued), 5-bucket expenses, unit economics & Net New CAC/LTV',
-    minTier: 'Growth',
+    minTier: 'Starter',
     tierNote: {
-      Growth: 'Live P&L + Basic CAC/LTV',
-      Enterprise: 'Full Multi-Currency FX + Cohorts + Accountant Export',
+      Starter: 'Full expense ledger & costing',
+      Growth: 'Full expense ledger, Live P&L & standard donor/CAC insights',
+      Enterprise: 'Multi-currency P&L, Net New CAC, LTV & cohorts + audit exports',
     },
   },
   {

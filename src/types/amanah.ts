@@ -430,6 +430,7 @@ export interface TierPricingConfig {
   setup_fee_sgd: number;
   tagline: string;
   share_cap_label: string;
+  micro_aid_fee_label?: string;
   overage_label: string;
   whatsapp_pool_label: string;
 }

@@ -71,7 +71,7 @@ export const SEED_STATE: AmanahState = {
       whatsapp_number: '+65 8901 2245',
       custom_domain: 'alhuda.d3amanah.com',
       plan_tier: 'Starter',
-      monthly_fee_sgd: 249,
+      monthly_fee_sgd: 149,
       enabled_features: {
         public_storefront: true,
         share_pooling_1_7: false,
@@ -82,6 +82,7 @@ export const SEED_STATE: AmanahState = {
         hmac_webhooks: false,
         whatsapp_automation: true,
         custom_domain_whitelabel: false,
+        operations_finance_pl: true,
       },
       is_active: true,
       created_at: '2026-10-18T08:00:00Z',

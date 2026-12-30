@@ -104,6 +104,7 @@ export const SuperAdminPage: React.FC = () => {
     setup_fee_sgd: 1500,
     tagline: '',
     share_cap_label: '',
+    micro_aid_fee_label: '',
     overage_label: '',
     whatsapp_pool_label: '',
   });
@@ -114,11 +115,12 @@ export const SuperAdminPage: React.FC = () => {
     setup_fee_sgd: TIER_SETUP_FEE_SGD[tier],
     tagline:
       tier === 'Starter'
-        ? 'Lean teams moving off spreadsheets & manual DMs'
+        ? 'For lean teams moving off spreadsheets and manual DMs to one workspace.'
         : tier === 'Growth'
-        ? 'Growing teams scaling year-round campaigns & drives'
-        : 'High-volume organisations & multi-brand operators',
+        ? 'For growing teams scaling seasonal and year-round community initiatives.'
+        : 'For high-volume organisations and multi-brand operators running large drives.',
     share_cap_label: TIER_ANNUAL_QUOTA[tier].shareCapLabel,
+    micro_aid_fee_label: TIER_ANNUAL_QUOTA[tier].microAidFeeLabel,
     overage_label: TIER_ANNUAL_QUOTA[tier].overageLabel,
     whatsapp_pool_label: TIER_ANNUAL_QUOTA[tier].whatsappPoolLabel,
     ...(state.pricingConfig?.[tier] || {}),
@@ -1198,20 +1200,28 @@ export const SuperAdminPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="mb-4 px-4 py-2.5 rounded-xl bg-white border border-[#E2E8F0] flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-slate-700">
-              <span className="font-bold text-[#0D113E]">Every tier includes:</span>
-              <span className="inline-flex items-center gap-1.5">
-                <Check className="w-3.5 h-3.5 text-emerald-600" />
-                Qurban, Aqiqah, food packs &amp; aid drives
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Check className="w-3.5 h-3.5 text-emerald-600" />
-                Organised payment ledger
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Check className="w-3.5 h-3.5 text-emerald-600" />
-                Self-serve portal &amp; QR PDF certs
-              </span>
+            <div className="mb-4 px-4 py-3 rounded-xl bg-white border border-[#E2E8F0] space-y-2">
+              <div className="text-xs font-semibold text-[#0D113E]">
+                Annual quotas apply only to <strong>Qurban, Aqiqah, and Badal</strong> units.{' '}
+                <span className="text-emerald-700 font-bold">
+                  Infaq, Sadaqah, Fidyah, food packs, and grocery aid are NOT counted toward your quota.
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] text-slate-600">
+                <span className="font-bold text-[#0D113E]">Every tier includes:</span>
+                <span className="inline-flex items-center gap-1">
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  Branded storefront &amp; walk-in orders
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  Organised payment ledger
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  Self-serve portal &amp; QR PDF certs
+                </span>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -1219,17 +1229,17 @@ export const SuperAdminPage: React.FC = () => {
                 [
                   {
                     tier: 'Enterprise' as PlanTier,
-                    tagline: 'High-volume organisations & multi-brand operators',
+                    tagline: 'For high-volume organisations and multi-brand operators running large drives.',
                     highlight: false,
                   },
                   {
                     tier: 'Growth' as PlanTier,
-                    tagline: 'Growing teams scaling year-round campaigns & drives',
+                    tagline: 'For growing teams scaling seasonal and year-round community initiatives.',
                     highlight: true,
                   },
                   {
                     tier: 'Starter' as PlanTier,
-                    tagline: 'Lean teams moving off spreadsheets & manual DMs',
+                    tagline: 'For lean teams moving off spreadsheets and manual DMs to one workspace.',
                     highlight: false,
                   },
                 ]
@@ -1315,15 +1325,24 @@ export const SuperAdminPage: React.FC = () => {
                       </div>
 
                       <div
-                        className={`text-xs font-semibold mb-4 pb-3 border-b space-y-1 ${
+                        className={`text-xs font-semibold mb-4 pb-3 border-b space-y-2 ${
                           plan.highlight
                             ? 'text-[#F5C518] border-white/15'
                             : 'text-[#2563EB] border-[#E2E8F0]'
                         }`}
                       >
-                        <div>{cfg.share_cap_label} ({cfg.overage_label})</div>
+                        <div>{cfg.share_cap_label}</div>
+                        <div
+                          className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold ${
+                            plan.highlight
+                              ? 'bg-[#F5C518]/20 text-[#F5C518] border border-[#F5C518]/40'
+                              : 'bg-[#F4F6FB] text-[#0D113E] border border-[#E2E8F0]'
+                          }`}
+                        >
+                          {cfg.micro_aid_fee_label || TIER_ANNUAL_QUOTA[plan.tier].microAidFeeLabel}
+                        </div>
                         <div className={`text-[11px] font-medium ${plan.highlight ? 'text-white/75' : 'text-slate-500'}`}>
-                          WhatsApp Pool: {cfg.whatsapp_pool_label}
+                          {cfg.whatsapp_pool_label}
                         </div>
                       </div>
 
@@ -1861,7 +1880,7 @@ export const SuperAdminPage: React.FC = () => {
                   >
                     <option value="Enterprise">Enterprise (S$649/mo)</option>
                     <option value="Growth">Growth (S$349/mo)</option>
-                    <option value="Starter">Starter (S$249/mo)</option>
+                    <option value="Starter">Starter (S$149/mo)</option>
                   </select>
                 </div>
               </div>
